@@ -173,7 +173,7 @@ manually. Values are stored in plaintext in `.env` (standard for local dev).
 ## 9. Troubleshooting
 
 - `Node.js >=20 required`: upgrade Node. On Termux use `pkg install nodejs`.
-- `apex-package not found` in the menu: run `bash scripts/install-termux.sh`.
+- `apex-package` / `apex-menu` not found: run `bash scripts/install-termux.sh` from the project dir. If the bin dir is not on your PATH (common on non-Termux Linux), add it: `export PATH="$HOME/.local/bin:$PATH"` (or `$PREFIX/bin` on Termux), or run the menu directly: `bash scripts/termux-menu.sh` / `bash "$HOME/apex-package/scripts/termux-menu.sh"`.
 - Build fails with `UNSUPPORTED_DEPENDENCY`: the project imports an npm
   package or Node built-in. Bundle it first (e.g. with esbuild) or vendor the
   source into the project.

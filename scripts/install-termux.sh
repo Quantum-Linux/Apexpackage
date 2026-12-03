@@ -9,14 +9,22 @@
 
 set -euo pipefail
 
-PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
+# Pick a writable bin directory that is on (or can be added to) PATH.
+# Termux sets PREFIX; on other Linux/macOS shells fall back to ~/.local.
+if [ -n "${PREFIX:-}" ] && [ -d "${PREFIX}/bin" ] && [ -w "${PREFIX}/bin" ]; then
+  : # use provided PREFIX
+elif [ -d "/data/data/com.termux/files/usr/bin" ] && [ -w "/data/data/com.termux/files/usr/bin" ]; then
+  PREFIX="/data/data/com.termux/files/usr"
+else
+  PREFIX="${HOME_DIR}/.local"
+fi
 INSTALL_DIR="${APEX_INSTALL_DIR:-$HOME_DIR/apex-package}"
 
 # --- Termux detection ---------------------------------------------------------
-if [ ! -d "$PREFIX" ] || [ ! -x "$PREFIX/bin/pkg" ]; then
-  echo "[apex] This does not look like Termux (\$PREFIX=$PREFIX)."
-  echo "[apex] The script still works on any Linux with Node 20+; continuing."
+if [ ! -d "$PREFIX/bin/pkg" ]; then
+  echo "[apex] Not running under Termux (\$PREFIX=$PREFIX); using fallback paths."
+  echo "[apex] The script still works on any Linux/macOS with Node 20+."
 fi
 
 # --- Node.js -----------------------------------------------------------------
@@ -58,8 +66,14 @@ chmod +x "$INSTALL_DIR/scripts/termux-menu.sh"
 mkdir -p "$PREFIX/bin"
 ln -sf "$INSTALL_DIR/bin/apex-package.js" "$PREFIX/bin/apex-package"
 ln -sf "$INSTALL_DIR/scripts/termux-menu.sh" "$PREFIX/bin/apex-menu"
+chmod +x "$PREFIX/bin/apex-menu" "$PREFIX/bin/apex-package"
 echo "[apex] Installed command: $PREFIX/bin/apex-package"
 echo "[apex] Installed menu    : $PREFIX/bin/apex-menu"
+if ! echo ":$PATH:" | grep -q ":$PREFIX/bin:"; then
+  echo "[apex] NOTE: $PREFIX/bin is not on your PATH."
+  echo "[apex] Add it, e.g.:  export PATH=\"$PREFIX/bin:\$PATH\""
+  echo "[apex] Or run the menu directly:  bash \"$INSTALL_DIR/scripts/termux-menu.sh\""
+fi
 
 # --- Data directories ---------------------------------------------------------
 mkdir -p "$INSTALL_DIR/data" "$INSTALL_DIR/artifacts" "$INSTALL_DIR/var/builds"
