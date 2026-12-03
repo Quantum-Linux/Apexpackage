@@ -37,6 +37,18 @@ pause() { echo; read -rp "$(echo -e "${CYAN}Press Enter to continue...${RESET}")
 
 run_apex() { "$APEX_BIN" "$@"; }
 
+# Set (or replace) a KEY=value line in $ENV_FILE instead of appending duplicates.
+set_env() {
+  local key="$1" value="$2" file="${3:-$ENV_FILE}"
+  [ -z "$value" ] && return 0
+  touch "$file"
+  # remove any existing line for this key, then append
+  local tmp; tmp="$(mktemp)"
+  grep -v "^${key}=" "$file" > "$tmp" 2>/dev/null || true
+  printf '%s=%s\n' "$key" "$value" >> "$tmp"
+  mv "$tmp" "$file"
+}
+
 # ---------- helpers ----------
 ensure_apex() {
   if [ ! -x "$APEX_BIN" ]; then
@@ -67,25 +79,25 @@ menu_api_settings() {
   case "$c" in
     1) echo; [ -f "$ENV_FILE" ] && cat "$ENV_FILE" || echo "(no .env)"; pause ;;
     2)
-      read -rp "APEX_PACKAGE_KEY: " v; [ -n "$v" ] && echo "APEX_PACKAGE_KEY=$v" >> "$ENV_FILE"
-      read -rp "APEX_CLOUD_URL (default https://apex-cloud-0f5f.fly.dev): " u; [ -n "$u" ] && echo "APEX_CLOUD_URL=$u" >> "$ENV_FILE"
-      read -rp "APEX_CLOUD_BUCKET (default apex-packages): " b; [ -n "$b" ] && echo "APEX_CLOUD_BUCKET=$b" >> "$ENV_FILE"
+      read -rp "APEX_PACKAGE_KEY: " v; set_env APEX_PACKAGE_KEY "$v"
+      read -rp "APEX_CLOUD_URL (default https://apex-cloud-0f5f.fly.dev): " u; set_env APEX_CLOUD_URL "$u"
+      read -rp "APEX_CLOUD_BUCKET (default apex-packages): " b; set_env APEX_CLOUD_BUCKET "$b"
       echo -e "${GREEN}saved${RESET}"; pause ;;
     3)
-      read -rp "CLOUDFLARE_ACCOUNT_ID: " a; [ -n "$a" ] && echo "CLOUDFLARE_ACCOUNT_ID=$a" >> "$ENV_FILE"
-      read -rsp "CLOUDFLARE_API_TOKEN: " t; echo; [ -n "$t" ] && echo "CLOUDFLARE_API_TOKEN=$t" >> "$ENV_FILE"
-      read -rp "CLOUDFLARE_R2_BUCKET: " b; [ -n "$b" ] && echo "CLOUDFLARE_R2_BUCKET=$b" >> "$ENV_FILE"
-      read -rp "CLOUDFLARE_D1_DATABASE_ID (optional): " d; [ -n "$d" ] && echo "CLOUDFLARE_D1_DATABASE_ID=$d" >> "$ENV_FILE"
+      read -rp "CLOUDFLARE_ACCOUNT_ID: " a; set_env CLOUDFLARE_ACCOUNT_ID "$a"
+      read -rsp "CLOUDFLARE_API_TOKEN: " t; echo; set_env CLOUDFLARE_API_TOKEN "$t"
+      read -rp "CLOUDFLARE_R2_BUCKET: " b; set_env CLOUDFLARE_R2_BUCKET "$b"
+      read -rp "CLOUDFLARE_D1_DATABASE_ID (optional): " d; set_env CLOUDFLARE_D1_DATABASE_ID "$d"
       echo -e "${GREEN}saved${RESET}"; pause ;;
     4)
-      read -rp "STORAGE_API_URL: " u; [ -n "$u" ] && echo "STORAGE_API_URL=$u" >> "$ENV_FILE"
-      read -rsp "STORAGE_API_KEY: " k; echo; [ -n "$k" ] && echo "STORAGE_API_KEY=$k" >> "$ENV_FILE"
+      read -rp "STORAGE_API_URL: " u; set_env STORAGE_API_URL "$u"
+      read -rsp "STORAGE_API_KEY: " k; echo; set_env STORAGE_API_KEY "$k"
       echo -e "${GREEN}saved${RESET}"; pause ;;
     5)
-      echo "Providers: apex | cloudflare | custom | local | auto"; read -rp "APEX_STORAGE_PROVIDER: " p; [ -n "$p" ] && echo "APEX_STORAGE_PROVIDER=$p" >> "$ENV_FILE"
+      echo "Providers: apex | cloudflare | custom | local | auto"; read -rp "APEX_STORAGE_PROVIDER: " p; set_env APEX_STORAGE_PROVIDER "$p"
       echo -e "${GREEN}saved${RESET}"; pause ;;
-    6) read -rp "APEX_JWT_SECRET: " v; [ -n "$v" ] && echo "APEX_JWT_SECRET=$v" >> "$ENV_FILE"; echo -e "${GREEN}saved${RESET}"; pause ;;
-    7) read -rp "APEX_PORT (default 8787): " p; read -rp "APEX_HOST (default 127.0.0.1): " h; echo "APEX_PORT=${p:-8787}" >> "$ENV_FILE"; echo "APEX_HOST=${h:-127.0.0.1}" >> "$ENV_FILE"; echo -e "${GREEN}saved${RESET}"; pause ;;
+    6) read -rp "APEX_JWT_SECRET: " v; set_env APEX_JWT_SECRET "$v"; echo -e "${GREEN}saved${RESET}"; pause ;;
+    7)       read -rp "APEX_PORT (default 8787): " p; read -rp "APEX_HOST (default 127.0.0.1): " h; set_env APEX_PORT "${p:-8787}"; set_env APEX_HOST "${h:-127.0.0.1}"; echo -e "${GREEN}saved${RESET}"; pause ;;
     8) "${EDITOR:-nano}" "$ENV_FILE" 2>/dev/null || "${EDITOR:-vi}" "$ENV_FILE" ;;
     0) return ;;
     *) echo -e "${RED}invalid${RESET}"; pause ;;

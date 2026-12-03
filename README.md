@@ -24,6 +24,9 @@ toolchain output is missing.
 Requirements: Node.js ≥ 20 (no native modules; runs on Linux, macOS, Windows,
 and in Acode/Spck style Android dev shells).
 
+Full setup guide (local, Docker, Termux, environment, troubleshooting):
+[docs/SETUP.md](docs/SETUP.md).
+
 ```bash
 npm install                 # installs the optional TypeScript compiler
 node scripts/make-sample-zip.js

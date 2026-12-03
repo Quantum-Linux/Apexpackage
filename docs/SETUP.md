@@ -1,0 +1,187 @@
+# APEX PACKAGE — Setup Guide
+
+This guide covers installing and running APEX PACKAGE on a developer machine,
+in Docker, and on Termux (Android). It assumes Node.js ≥ 20.
+
+## 1. Prerequisites
+
+- Node.js ≥ 20 (`node --version`).
+- npm (bundled with Node) — used only for the optional TypeScript compiler.
+- Git (optional, for cloning).
+- For APEX CLOUD integration: an APEX CLOUD API key (`APEX_PACKAGE_KEY`).
+
+No native modules are required: the core runs on Linux, macOS, Windows and
+Android dev shells (Acode/Spck/Termux).
+
+## 2. Clone and install
+
+```bash
+git clone https://github.com/Quantum-Linux/Apexpackage.git
+cd Apexpackage
+npm install          # installs optional TypeScript compiler only
+```
+
+APEX PACKAGE is dependency-free at runtime; `npm install` pulls the optional
+`typescript` devDependency. If you skip it, TypeScript projects are still
+detected but reported as unavailable by `/api/system/capabilities`.
+
+## 3. Generate a signing key
+
+Packages are signed with Ed25519. Generate a key pair once per deployment:
+
+```bash
+node bin/apex-package.js keys generate
+# writes config/keys/signing-key.pem, signing-key.pub.pem, signing-key.json
+```
+
+`config/keys/` is gitignored and must never be committed. In production, supply
+the key via `APEX_SIGNING_KEY` (PKCS8 PEM) instead of relying on the file.
+
+## 4. Configure environment
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env`. Minimum for local development:
+
+```ini
+APEX_PORT=8787
+APEX_HOST=0.0.0.0
+APEX_PUBLIC_URL=http://localhost:8787
+APEX_JWT_SECRET=change-me-in-production
+```
+
+For APEX CLOUD storage/deployment:
+
+```ini
+APEX_CLOUD_URL=https://apex-cloud-0f5f.fly.dev
+APEX_PACKAGE_KEY=...        # APEX CLOUD API key, sent as X-API-Key (preferred)
+APEX_CLOUD_BUCKET=apex-packages
+```
+
+Alternative credentials (pick one): `APEX_CLOUD_TOKEN` (Bearer) or
+`APEX_CLOUD_EMAIL` + `APEX_CLOUD_PASSWORD`. Leave all empty to run in local
+mirror-only mode (reported by the adapter).
+
+Optional: Cloudflare R2 / generic HTTP DB storage via `APEX_STORAGE_PROVIDER`
+(`apex` | `cloudflare` | `custom` | `local` | `auto`) and the related
+`CLOUDFLARE_*` / `STORAGE_API_*` variables. See `.env.example`.
+
+## 5. Run the service
+
+```bash
+node bin/apex-package.js serve
+# dashboard + API: http://localhost:8787/
+```
+
+Create an account:
+
+```bash
+node bin/apex-package.js users create you@example.com 'password123'
+# or use the dashboard sign-up
+```
+
+## 6. First build (sample)
+
+```bash
+node scripts/make-sample-zip.js
+node bin/apex-package.js build examples/sample-app.zip --out /tmp/sample.apx
+node bin/apex-package.js verify /tmp/sample.apx
+node bin/apex-package.js runtime /tmp/sample.apx
+```
+
+Run the test suite:
+
+```bash
+npm test
+node scripts/e2e-demo.js    # end-to-end walkthrough against mock APEX CLOUD
+```
+
+## 7. Docker
+
+```bash
+docker build -t apex-package .
+docker run -p 8787:8787 \
+  -v apex-data:/data \
+  -e APEX_PUBLIC_URL=https://your-host.example.com \
+  -e APEX_PACKAGE_KEY=... \
+  -e APEX_JWT_SECRET=... \
+  apex-package
+```
+
+Persistent paths (defaults shown): `APEX_DATA_DIR=/data`,
+`APEX_ARTIFACT_DIR=/data/artifacts`, `APEX_WORK_DIR=/data/builds`.
+
+## 8. Termux (Android)
+
+```bash
+# From the extracted project directory:
+bash scripts/install-termux.sh
+
+# Or one-shot from the release archive:
+tar -xzf apex-package-termux.tar.gz
+cd apex-package
+bash scripts/install-termux.sh
+```
+
+The installer copies the project to `$HOME/apex-package`, symlinks
+`apex-package` and `apex-menu` into `$PREFIX/bin`, and creates data dirs.
+
+Then:
+
+```bash
+apex-package serve            # start dashboard + API (default port 8787)
+apex-package --help           # CLI help
+apex-package keys generate    # generate a signing key
+apex-menu                     # colourful interactive menu
+```
+
+To reach the dashboard from another device on Termux, bind to all interfaces:
+
+```bash
+APEX_HOST=0.0.0.0 apex-package serve
+```
+
+Secrets live in `$HOME/apex-package/.env` (or set `APEX_INSTALL_DIR`).
+
+### Interactive menu (`apex-menu`)
+
+`apex-menu` is a colourful bash menu wrapping the CLI. Top-level options:
+
+1. API settings (APEX CLOUD / Cloudflare / custom DB / provider / JWT / port)
+2. Encrypt / Decrypt (AES-256 files, archives, .apx wrapping, hashing, base64)
+3. Login / Sign-up (create users, issue API keys, cloud auth probe)
+4. ls (projects in the user directory)
+5. Build package
+6. Detect project
+7. Inspect package
+8. Verify package
+9. Extract package
+10. Run package (runtime)
+11. Signing keys
+12. Cloud probe
+13. Serve dashboard
+14. Formats
+15. Clean temp builds
+16. About / version
+
+API settings append to `$INSTALL_DIR/.env`. Re-running the same option appends
+duplicate keys; edit the file (option 8) to de-duplicate, or remove lines
+manually. Values are stored in plaintext in `.env` (standard for local dev).
+
+## 9. Troubleshooting
+
+- `Node.js >=20 required`: upgrade Node. On Termux use `pkg install nodejs`.
+- `apex-package not found` in the menu: run `bash scripts/install-termux.sh`.
+- Build fails with `UNSUPPORTED_DEPENDENCY`: the project imports an npm
+  package or Node built-in. Bundle it first (e.g. with esbuild) or vendor the
+  source into the project.
+- Android/JVM builds require pre-produced DEX bytecode (`.dex`/`.apk`);
+  APEX PACKAGE does not ship a compiler.
+- `.dev` / `.alib` / `.awasm` packages are validated and packaged, but only
+  the JS reference runtime executes JS modules; use the native APEX Runtime
+  for those targets.
+- APEX CLOUD `/api/v1/package/*` is a JS Worker host and cannot execute
+  `.apx`; artifacts are stored in APEX CLOUD R2 and served by APEX PACKAGE's
+  runtime route.
