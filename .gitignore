@@ -1,0 +1,13 @@
+node_modules/
+data/
+var/
+*.log
+.env
+config/keys/
+artifacts/
+dist/
+*.tar.gz
+*.apex
+*.zip
+!examples/*.zip
+.DS_Store

@@ -1,0 +1,38 @@
+{
+  "name": "apex-package",
+  "version": "1.0.0",
+  "private": true,
+  "description": "APEX PACKAGE — automatic compilation, packaging and deployment system for the APEXEND ecosystem",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./api/server.js",
+  "bin": {
+    "apex-package": "./bin/apex-package.js"
+  },
+  "scripts": {
+    "start": "node bin/apex-package.js serve",
+    "dev": "node --watch bin/apex-package.js serve",
+    "cli": "node bin/apex-package.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:verbose": "node --test --test-concurrency=1 --test-reporter=spec tests/*.test.js",
+    "keys": "node bin/apex-package.js keys generate",
+    "sample": "node scripts/make-sample-zip.js",
+    "e2e": "node scripts/e2e-demo.js"
+  },
+  "optionalDependencies": {
+    "typescript": "^5.4.0"
+  },
+  "keywords": [
+    "apex",
+    "apexend",
+    "package",
+    "compiler",
+    "deploy"
+  ],
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

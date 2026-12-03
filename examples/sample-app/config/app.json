@@ -1,0 +1,13 @@
+{
+  "defaultUser": "APEX developer",
+  "theme": {
+    "primary": "#58a6ff",
+    "background": "#05070d"
+  },
+  "release": "1.2.0",
+  "features": ["packaging", "signing", "runtime"],
+  "devDependencies": {
+    "unused": "1.0.0"
+  },
+  "sourceMap": true
+}

@@ -1,0 +1,19 @@
+/* Sample stylesheet — minified into resources/styles/main.css */
+:root {
+  --apex-primary: #58a6ff;
+  --apex-bg: #05070d;
+}
+
+body {
+  margin: 0;
+  background: var(--apex-bg);
+  color: #e6edf7;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.apex-card {
+  border: 1px solid #1d2739;
+  border-radius: 14px;
+  padding: 18px;
+  background: linear-gradient(180deg, #101725, #090d16);
+}

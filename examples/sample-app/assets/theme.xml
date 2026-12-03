@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Theme descriptor: converted to assets/theme.AML during the build -->
+<theme name="apex-dark" version="1.2.0">
+  <colors primary="#58a6ff" background="#05070d" accent="#7ee787" />
+  <typography family="Inter" mono="JetBrains Mono" scale="1.125" />
+  <layout>
+    <breakpoint name="mobile" width="640" />
+    <breakpoint name="tablet" width="980" />
+    <breakpoint name="desktop" width="1440" />
+  </layout>
+  <assets>
+    <asset path="logo.svg" type="image" alt="APEXEND logo" />
+  </assets>
+</theme>

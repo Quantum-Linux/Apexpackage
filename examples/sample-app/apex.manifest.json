@@ -1,0 +1,37 @@
+{
+  "name": "APEX Sample App",
+  "id": "com.apexend.sample",
+  "version": "1.2.0",
+  "entry": "src/main.js",
+  "runtime": {
+    "version": "1.0.0",
+    "engine": "apex-runtime"
+  },
+  "capabilities": ["storage.read"],
+  "dependencies": [],
+  "build": {
+    "targets": ["web", "apex"],
+    "minify": true,
+    "obfuscate": false,
+    "stripDebug": true
+  },
+  "resources": [
+    { "path": "assets/theme.xml", "type": "markup" },
+    { "path": "assets/logo.svg", "type": "image" }
+  ],
+  "permissions": {
+    "capabilities": ["storage.read"],
+    "filesystem": [],
+    "network": []
+  },
+  "deployment": {
+    "provider": "apex-cloud",
+    "access": "private",
+    "autoDeploy": true
+  },
+  "security": {
+    "signing": true,
+    "requireSignature": true,
+    "obfuscateSymbols": false
+  }
+}

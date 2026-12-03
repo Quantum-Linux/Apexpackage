@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://apexend.dev/schemas/apex-manifest-v1.json",
+  "title": "APEX Manifest v1",
+  "description": "Normalised APEX Manifest contract, as produced by normalizeManifest() and embedded in every .apex package. Authored as apex.manifest.json, apex.manifest.aml or apex.manifest.xml.",
+  "type": "object",
+  "required": ["name", "id", "version", "entry", "runtime"],
+  "additionalProperties": true,
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Human readable application name."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z0-9][a-z0-9_-]*)+$",
+      "description": "Reverse-DNS application identifier, e.g. com.example.app."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version, MAJOR.MINOR.PATCH."
+    },
+    "entry": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(?!/)(?!.*\\.\\.)",
+      "description": "Relative path of the entry point inside the project."
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["version"],
+      "additionalProperties": true,
+      "properties": {
+        "version": { "type": "string", "pattern": "^\\d+(\\.\\d+){0,2}$" },
+        "engine": { "type": "string", "minLength": 1 }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "storage.read",
+          "storage.write",
+          "network.fetch",
+          "network.socket",
+          "device.camera",
+          "device.microphone",
+          "device.location",
+          "device.notifications",
+          "device.filesystem",
+          "accounts.profile",
+          "database.query",
+          "runtime.threads",
+          "runtime.native"
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+          "version": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": { "enum": ["web", "android", "wasm", "native", "apex"] }
+        },
+        "minify": { "type": "boolean" },
+        "obfuscate": { "type": "boolean" },
+        "stripDebug": { "type": "boolean" },
+        "sourceMaps": { "type": "boolean" },
+        "include": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": true,
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*\\.\\.)" },
+          "type": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "storage.read",
+              "storage.write",
+              "network.fetch",
+              "network.socket",
+              "device.camera",
+              "device.microphone",
+              "device.location",
+              "device.notifications",
+              "device.filesystem",
+              "accounts.profile",
+              "database.query",
+              "runtime.threads",
+              "runtime.native"
+            ]
+          }
+        },
+        "filesystem": { "type": "array", "items": { "type": "string" } },
+        "network": { "type": "array", "items": { "type": "string" } },
+        "database": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "provider": { "type": "string", "minLength": 1, "description": "Only APEX CLOUD is supported by APEX PACKAGE." },
+        "access": { "enum": ["private", "authenticated", "public"] },
+        "region": { "type": ["string", "null"] },
+        "autoDeploy": { "type": "boolean" }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "signing": { "type": "boolean" },
+        "requireSignature": { "type": "boolean" },
+        "obfuscateSymbols": { "type": "boolean" },
+        "allowUnsignedRuntime": { "type": "boolean" },
+        "exposeSources": { "type": "boolean", "description": "Must remain false: production packages never ship original sources." }
+      }
+    }
+  }
+}
