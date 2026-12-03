@@ -89,7 +89,7 @@ Failure codes include `ARCHIVE_*`, `UPLOAD_TOO_LARGE`, `PROJECT_EMPTY`,
 | --- | --- | --- |
 | GET | `/api/packages?appId=&projectId=` | `{packages[]}` summaries |
 | GET | `/api/packages/:id` | `{package}` with header, integrity, manifest, entries, cloud, deployments, inspection |
-| GET | `/api/packages/:id/download` | `application/vnd.apex.package` + `x-apex-package-digest`, `x-apex-package-signature` |
+| GET | `/api/packages/:id/download` | `application/vnd.apx.package` + `x-apex-package-digest`, `x-apex-package-signature` |
 | POST | `/api/packages/:id/deploy` (`{access?}`) | 201 `{deployment}` |
 | DELETE | `/api/packages/:id` | `{ok:true, packageId}` (removes artifact + deployments) |
 | GET | `/api/apps/:appId/versions` | `{appId, versions[], latest}` |
@@ -111,9 +111,9 @@ Deployment object includes `url`, `localRuntimeUrl`, `cloudRuntimeUrl`,
 | Method | Path | Auth | Response |
 | --- | --- | --- | --- |
 | GET | `/api/runtime/:appId?token=&version=` | per package access | metadata document |
-| GET | `/api/runtime/:appId/package?token=` | per package access | `.apex` bytes |
-| GET | `/runtime/:appId?token=` | per package access | metadata (or package when `Accept: application/vnd.apex.package`) |
-| GET | `/runtime/:appId/package?token=` | per package access | `.apex` bytes |
+| GET | `/api/runtime/:appId/package?token=` | per package access | `.apx` bytes |
+| GET | `/runtime/:appId?token=` | per package access | metadata (or package when `Accept: application/vnd.apx.package`) |
+| GET | `/runtime/:appId/package?token=` | per package access | `.apx` bytes |
 
 Access rules: `public` → open; `authenticated` → any valid bearer/API key;
 `private` → valid runtime token **or** the package owner. Denials are 401

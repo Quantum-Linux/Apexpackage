@@ -1,5 +1,5 @@
 /**
- * packager/apex-writer.js — builds ".apex" application packages.
+ * packager/apex-writer.js — builds ".apx" application packages.
  *
  * The container is a purpose-built binary format (not a ZIP with a new name):
  *

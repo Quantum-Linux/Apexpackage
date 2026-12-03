@@ -1,6 +1,6 @@
 /**
  * formats/binary.js — minimal, dependency free binary reader/writer used by all
- * APEX binary formats (.apex, .dev, .awasm, .alib) and by the ZIP codec.
+ * APEX binary formats (.apx, .dev, .awasm, .alib) and by the ZIP codec.
  */
 import { createHash } from 'node:crypto';
 

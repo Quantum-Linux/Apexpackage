@@ -52,11 +52,14 @@ fi
 
 cd "$INSTALL_DIR"
 chmod +x "$INSTALL_DIR/bin/apex-package.js"
+chmod +x "$INSTALL_DIR/scripts/termux-menu.sh"
 
 # --- Command symlink ----------------------------------------------------------
 mkdir -p "$PREFIX/bin"
 ln -sf "$INSTALL_DIR/bin/apex-package.js" "$PREFIX/bin/apex-package"
+ln -sf "$INSTALL_DIR/scripts/termux-menu.sh" "$PREFIX/bin/apex-menu"
 echo "[apex] Installed command: $PREFIX/bin/apex-package"
+echo "[apex] Installed menu    : $PREFIX/bin/apex-menu"
 
 # --- Data directories ---------------------------------------------------------
 mkdir -p "$INSTALL_DIR/data" "$INSTALL_DIR/artifacts" "$INSTALL_DIR/var/builds"
@@ -69,6 +72,7 @@ cat <<EOF
       apex-package serve          # start the dashboard + API (default port 8787)
       apex-package --help        # CLI help
       apex-package keys generate # generate a signing key
+      apex-menu                   # colourful interactive menu
 
 [apex] On Termux, bind to 0.0.0.0 to reach the dashboard from another device:
       APEX_HOST=0.0.0.0 apex-package serve

@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { verifyBytes, publicKeyFingerprint } from './signer.js';
 
 /**
- * @param {object} packageFile parsed .apex structure from packager/apex-reader.js
+ * @param {object} packageFile parsed .apx structure from packager/apex-reader.js
  * @param {{ trustedKeys?: Record<string, string>, publicKeyPem?: string|null, requireTrusted?: boolean, signature?: string|null }} [opts]
  * @returns {{ valid: boolean, trusted: boolean, keyId: string|null, reason?: string, fingerprint?: string }}
  */

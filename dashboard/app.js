@@ -365,7 +365,7 @@ async function loadPackage(packageId) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${pkg.appId}-${pkg.version}.apex`;
+        a.download = `${pkg.appId}-${pkg.version}.apx`;
         a.click();
         URL.revokeObjectURL(url);
       } catch (err) {

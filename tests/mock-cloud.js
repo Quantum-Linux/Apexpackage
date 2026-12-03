@@ -11,7 +11,7 @@
  *
  * withPackageApi: false → the Worker host routes are 404 (absent).
  * withPackageApi: true  → they answer exactly like the real service does for an
- *                         `.apex` artifact (422 / 400), which is what the
+ *                         `.apx` artifact (422 / 400), which is what the
  *                         adapter must report instead of misusing.
  */
 import http from 'node:http';
@@ -169,7 +169,7 @@ export async function startMockCloud(opts = {}) {
       }
       if (method === 'POST' && pathname === '/api/v1/package/build') {
         // The real service bundles with esbuild and rejects anything without a
-        // fetch export — including an .apex container.
+        // fetch export — including an .apx container.
         const body = await readBody(req);
         if (!body.packageId) return send(400, { error: 'packageId is required' });
         const id = `bld_cloud_${builds.size + 1}`;
@@ -240,7 +240,7 @@ export async function startMockCloud(opts = {}) {
     requests: () => [...requestLog],
     /** @param {string} key */
     object: (key) => objects.get(`bkt_apex-packages/${key}`),
-    storedArtifacts: () => [...objects.entries()].filter(([key]) => key.endsWith('.apex')).map(([key, buffer]) => ({ key, bytes: buffer.length })),
+    storedArtifacts: () => [...objects.entries()].filter(([key]) => key.endsWith('.apx')).map(([key, buffer]) => ({ key, bytes: buffer.length })),
     close: () => new Promise((resolve) => server.close(() => resolve(undefined))),
   };
 }

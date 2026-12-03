@@ -18,7 +18,7 @@ async function buildSample(env) {
   const zipPath = path.join(env.dir, 'sample.zip');
   fs.writeFileSync(zipPath, sampleZip());
   const result = await buildLocal({ zipPath, config: env.config, appInfo: {} });
-  return fs.readFileSync(result.artifactPath);
+  return { bytes: fs.readFileSync(result.artifactPath), bundle: fs.readFileSync(result.sourceBundlePath) };
 }
 
 /** @param {Record<string, string>} files @param {string} name */
@@ -29,8 +29,8 @@ function zipFiles(files) {
 test('APEX.js: loads, verifies and executes a signed package from bytes', async () => {
   const env = makeTestEnv();
   try {
-    const bytes = await buildSample(env);
-    const app = await APEX.load(bytes, { trustedKeys: env.trustedKeys });
+    const { bytes, bundle } = await buildSample(env);
+    const app = await APEX.load(bytes, { trustedKeys: env.trustedKeys, sourceBundle: bundle });
 
     assert.equal(app.info.appId, 'com.apexend.sample');
     assert.equal(app.info.entry, 'src/main.ajs');
@@ -59,20 +59,21 @@ test('APEX.js: loads, verifies and executes a signed package from bytes', async 
 test('APEX.js: loads a package over HTTP with a bearer token', async () => {
   const env = makeTestEnv();
   try {
-    const bytes = await buildSample(env);
+    const { bytes, bundle } = await buildSample(env);
     /** @type {Record<string,string>} */
     let seenHeaders = {};
     const fetchImpl = async (/** @type {any} */ url, /** @type {any} */ init) => {
       seenHeaders = init.headers;
-      return new Response(bytes, { status: 200, headers: { 'content-type': 'application/vnd.apex.package' } });
+      return new Response(bytes, { status: 200, headers: { 'content-type': 'application/vnd.apx.package' } });
     };
     const app = await APEX.load('https://packages.example.test/runtime/com.apexend.sample/package', {
       token: 'runtime-token',
       trustedKeys: env.trustedKeys,
       fetchImpl: /** @type {any} */ (fetchImpl),
+      sourceBundle: bundle,
     });
     assert.equal(seenHeaders.authorization, 'Bearer runtime-token');
-    assert.match(String(seenHeaders.accept), /application\/vnd\.apex\.package/);
+    assert.match(String(seenHeaders.accept), /application\/vnd\.apx\.package/);
     assert.equal((await app.run({})).ok, true);
 
     const failed = /** @type {any} */ (async () => new Response('nope', { status: 404 }));
@@ -88,12 +89,12 @@ test('APEX.js: loads a package over HTTP with a bearer token', async () => {
 test('APEX.js: tampered payload and manifest are rejected before execution', async () => {
   const env = makeTestEnv();
   try {
-    const original = await buildSample(env);
+    const { bytes: original } = await buildSample(env);
 
     // Payload tampering is caught by the per-entry SHA-256. Locate the module
     // payload by its container header and flip one byte of its code.
     const payloadTampered = Buffer.from(original);
-    const moduleStart = payloadTampered.indexOf(Buffer.from('/*!APEX-JS'));
+    const moduleStart = payloadTampered.indexOf(Buffer.from('endpoint-stub'));
     assert.ok(moduleStart > 0, 'module payload is present');
     payloadTampered[moduleStart + 40] ^= 0x01;
     await assert.rejects(
@@ -131,7 +132,7 @@ test('APEX.js: trust store, unsigned policy and runtime compatibility', async ()
   const env = makeTestEnv();
   const otherKeys = path.join(env.dir, 'other-keys');
   try {
-    const bytes = await buildSample(env);
+    const { bytes, bundle } = await buildSample(env);
     generateSigningKey(otherKeys, { overwrite: true });
     const otherPem = fs.readFileSync(path.join(otherKeys, 'signing-key.pub.pem'), 'utf8');
 
@@ -142,12 +143,12 @@ test('APEX.js: trust store, unsigned policy and runtime compatibility', async ()
     );
 
     // Integrity-only mode: verification is reported, the key is not trusted.
-    const integrityOnly = await APEX.load(bytes, { trustedKeys: undefined });
+    const integrityOnly = await APEX.load(bytes, { trustedKeys: undefined, sourceBundle: bundle });
     assert.equal(integrityOnly.verification.signature.valid, true);
     assert.equal(integrityOnly.verification.signature.trusted, false);
 
     await assert.rejects(
-      () => APEX.load(bytes, { trustedKeys: env.trustedKeys, runtimeVersion: '2.0.0' }),
+      () => APEX.load(bytes, { trustedKeys: env.trustedKeys, runtimeVersion: '2.0.0', sourceBundle: bundle }),
       (err) => err instanceof ApexError && err.code === 'RUNTIME_INCOMPATIBLE'
     );
   } finally {
@@ -175,7 +176,7 @@ test('APEX.js: capabilities are enforced inside the package', async () => {
     const zipPath = path.join(env.dir, 'capability-probe.zip');
     fs.writeFileSync(zipPath, zip);
     const result = await buildLocal({ zipPath, config: env.config, appInfo: {} });
-    const app = await APEX.load(fs.readFileSync(result.artifactPath), { trustedKeys: env.trustedKeys });
+    const app = await APEX.load(fs.readFileSync(result.artifactPath), { trustedKeys: env.trustedKeys, sourceBundle: fs.readFileSync(result.sourceBundlePath) });
 
     const denied = await app.run({});
     assert.equal(denied.ok, false);
@@ -193,7 +194,7 @@ test('APEX.js: capabilities are enforced inside the package', async () => {
 test('APEX.js: verify() reports identity without loading modules', async () => {
   const env = makeTestEnv();
   try {
-    const bytes = await buildSample(env);
+    const { bytes } = await buildSample(env);
     const summary = await APEX.verify(bytes, { trustedKeys: env.trustedKeys });
     assert.equal(summary.appId, 'com.apexend.sample');
     assert.equal(summary.version, '1.2.0');
@@ -215,7 +216,7 @@ test('APEX.js: rejects non-package input and unsafe structures', async () => {
   );
   const env = makeTestEnv();
   try {
-    const bytes = await buildSample(env);
+    const { bytes } = await buildSample(env);
     // Truncated container.
     await assert.rejects(
       () => APEX.load(bytes.subarray(0, bytes.length - 9), { trustedKeys: env.trustedKeys }),

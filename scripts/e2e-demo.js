@@ -2,7 +2,7 @@
 /**
  * scripts/e2e-demo.js — end to end demonstration of the whole system:
  *
- *   ZIP upload → automatic build → .apex artifact → APEX CLOUD storage
+ *   ZIP upload → automatic build → .apx artifact → APEX CLOUD storage
  *   → deployment endpoint → APEX Runtime execution
  *
  * Runs against a local mock APEX CLOUD (tests/mock-cloud.js) so it can never
@@ -100,7 +100,7 @@ async function main() {
   server.close();
   await cloudMock.close();
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log('\nE2E OK: ZIP → build → .apex → APEX CLOUD → deployment endpoint → runtime execution');
+  console.log('\nE2E OK: ZIP → build → .apx → APEX CLOUD → deployment endpoint → runtime execution');
 }
 
 /** @param {string} url */

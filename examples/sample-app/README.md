@@ -18,7 +18,7 @@ Build it:
 
 ```bash
 echo '{"email":"you@example.com","password":"password123"}' > /dev/null  # (see server README for accounts)
-apex-package build examples/sample-app.zip --out /tmp/sample.apex
-apex-package verify /tmp/sample.apex
-apex-package runtime /tmp/sample.apex
+apex-package build examples/sample-app.zip --out /tmp/sample.apx
+apex-package verify /tmp/sample.apx
+apex-package runtime /tmp/sample.apx
 ```

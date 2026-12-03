@@ -7,13 +7,13 @@
  *
  * 1. PACKAGE API (deployed under /api/v1): a JavaScript Worker host. It uploads
  *    JS sources, bundles them with esbuild and installs the result into the
- *    Worker runtime. It cannot execute an `.apex` container (verified: the build
+ *    Worker runtime. It cannot execute an `.apx` container (verified: the build
  *    rejects anything without `export default { fetch(request, env) }`, and
  *    artifact registration rejects non-JS bytes). APEX PACKAGE therefore keeps
- *    its `.apex` artifacts in APEX CLOUD R2 object storage and serves them
+ *    its `.apx` artifacts in APEX CLOUD R2 object storage and serves them
  *    through its own runtime adapter; the package API is reported, not misused.
  *
- * 2. R2 OBJECT STORAGE (deployed under /api/v1): used for the signed `.apex`
+ * 2. R2 OBJECT STORAGE (deployed under /api/v1): used for the signed `.apx`
  *    artifact, the source archive and deployment metadata. Object routes take
  *    the bucket *id* (not its name); the adapter resolves name → id once.
  */

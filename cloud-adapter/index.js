@@ -10,9 +10,9 @@
  *     contentType }), download?key=…, keyed by bucket id
  *   - /api/v1/package/* — a JavaScript Worker host (esbuild + Worker runtime).
  *     It rejects anything that is not `export default { fetch(request, env) }`,
- *     so it cannot execute an `.apex` container.
+ *     so it cannot execute an `.apx` container.
  *
- * The adapter therefore stores signed `.apex` artifacts, source archives and
+ * The adapter therefore stores signed `.apx` artifacts, source archives and
  * deployment metadata in APEX CLOUD R2 objects, reports the package API as
  * present-but-incompatible, and never silently pretends an upload succeeded or
  * falls back to a non-APEX provider.
@@ -27,7 +27,7 @@ export { CloudError };
  * @typedef {object} CloudCapabilities
  * @property {boolean} health
  * @property {boolean} cloudPackageApi — /api/v1/package/* is deployed
- * @property {boolean} packageApi — the package API can host `.apex` artifacts (always false today)
+ * @property {boolean} packageApi — the package API can host `.apx` artifacts (always false today)
  * @property {'absent'|'protected'|'js-workers-only'|'unknown'} packageApiState
  * @property {boolean} r2
  * @property {{ name: string, id: string }|null} bucket
@@ -140,7 +140,7 @@ export class ApexCloudAdapter {
 
     // 3. Package API probe. A deployed Worker host answers the deliberately
     //    invalid build request with 400/422; a missing route answers 404. Either
-    //    way the package API cannot run `.apex` containers, so it is reported
+    //    way the package API cannot run `.apx` containers, so it is reported
     //    as js-workers-only rather than used for artifacts.
     try {
       const probe = await this.client.requestRaw('POST', PACKAGE_API.build, { body: {}, retries: 0 });
@@ -148,7 +148,7 @@ export class ApexCloudAdapter {
       caps.packageApiState = 'js-workers-only';
       record(PACKAGE_API.build, 'POST', probe.status, 'deployed (JavaScript Worker host)');
       caps.notes.push(
-        'APEX CLOUD exposes /api/v1/package/*, but it builds and runs JavaScript Workers with esbuild. It cannot execute .apex containers, so APEX PACKAGE stores artifacts in APEX CLOUD R2 and serves them through its own runtime adapter.'
+        'APEX CLOUD exposes /api/v1/package/*, but it builds and runs JavaScript Workers with esbuild. It cannot execute .apx containers, so APEX PACKAGE stores artifacts in APEX CLOUD R2 and serves them through its own runtime adapter.'
       );
     } catch (err) {
       const status = /** @type {any} */ (err)?.status ?? 0;
@@ -158,7 +158,7 @@ export class ApexCloudAdapter {
         caps.packageApiState = 'js-workers-only';
         record(PACKAGE_API.build, 'POST', status, /fetch\(/.test(bodyText) || /Default export/.test(bodyText) ? 'deployed (requires fetch export; JS Workers only)' : 'deployed (validation rejected probe)');
         caps.notes.push(
-          'APEX CLOUD exposes /api/v1/package/*, but it builds and runs JavaScript Workers with esbuild. It cannot execute .apex containers, so APEX PACKAGE stores artifacts in APEX CLOUD R2 and serves them through its own runtime adapter.'
+          'APEX CLOUD exposes /api/v1/package/*, but it builds and runs JavaScript Workers with esbuild. It cannot execute .apx containers, so APEX PACKAGE stores artifacts in APEX CLOUD R2 and serves them through its own runtime adapter.'
         );
       } else if (status === 401 || status === 403) {
         caps.cloudPackageApi = true;
@@ -175,7 +175,7 @@ export class ApexCloudAdapter {
       }
     }
 
-    // 4. R2 object storage (the verified storage path for `.apex` artifacts)
+    // 4. R2 object storage (the verified storage path for `.apx` artifacts)
     if (caps.authenticated) {
       try {
         const bucketId = await this.resolveBucket();
@@ -273,16 +273,16 @@ export class ApexCloudAdapter {
   }
 
   /**
-   * Store the signed `.apex` artifact plus its metadata sidecar in APEX CLOUD R2.
+   * Store the signed `.apx` artifact plus its metadata sidecar in APEX CLOUD R2.
    * @param {{ appId: string, packageId: string, buffer: Buffer, metadata: Record<string, unknown> }} input
    */
   async uploadArtifact(input) {
     const caps = await this.probe();
-    const key = `packages/${input.appId}/${input.packageId}.apex`;
+    const key = `packages/${input.appId}/${input.packageId}.apx`;
     if (!caps.r2) {
       return { ok: false, provider: 'local', reason: caps.notes[0] ?? 'APEX CLOUD is not configured', key };
     }
-    const uploaded = await this.putObject(key, input.buffer, 'application/vnd.apex.package');
+    const uploaded = await this.putObject(key, input.buffer, 'application/vnd.apx.package');
     if (!uploaded.ok) return { ok: false, provider: 'r2', key, error: uploaded.error };
     const metaKey = `packages/${input.appId}/${input.packageId}.metadata.ajson`;
     const meta = await this.putObject(metaKey, Buffer.from(JSON.stringify(input.metadata, null, 2)), 'application/json');
@@ -301,7 +301,7 @@ export class ApexCloudAdapter {
 
   /**
    * Record the deployment: metadata in APEX CLOUD R2, runtime served by the
-   * APEX PACKAGE runtime adapter (APEX CLOUD cannot execute `.apex`).
+   * APEX PACKAGE runtime adapter (APEX CLOUD cannot execute `.apx`).
    * @param {{ appId: string, packageId: string, access: string, runtimeUrl: string, metadata: Record<string, unknown> }} input
    */
   async createDeployment(input) {

@@ -7,7 +7,8 @@ config/keys/
 artifacts/
 dist/
 *.tar.gz
-*.apex
+*.apx
 *.zip
 !examples/*.zip
 .DS_Store
+source-bundle.json

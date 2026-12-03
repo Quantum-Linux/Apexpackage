@@ -247,7 +247,7 @@ function titleCase(slug) {
 }
 
 /**
- * Serialise a manifest object to AML (the on-disk form inside .apex).
+ * Serialise a manifest object to AML (the on-disk form inside .apx).
  * @param {ReturnType<typeof normalizeManifest>} manifest
  */
 export function manifestToAml(manifest) {

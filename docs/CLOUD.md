@@ -28,11 +28,11 @@ Two details the adapter had to be corrected for:
 1. **Object routes take the bucket id, not the bucket name.** `…/buckets/apex-packages/objects`
    answers `404 Not found`; `…/buckets/<uuid>/objects` works. The adapter resolves
    name → id once per process (and creates the bucket when missing).
-2. **`/api/v1/package/*` is an esbuild + Worker runtime**, not an `.apex` host.
+2. **`/api/v1/package/*` is an esbuild + Worker runtime**, not an `.apx` host.
    `POST /api/v1/package/build` rejects anything that is not
    `export default { fetch(request, env) }` with `422`, and
    `POST /api/v1/package/artifacts` rejects non-JavaScript bytes with `400`.
-   A signed `.apex` container therefore cannot be executed there.
+   A signed `.apx` container therefore cannot be executed there.
 
 ## Authentication
 
@@ -74,14 +74,14 @@ is marked `cloudSync: { ok: false }` with the reason — it never pretends.
 ```
 <bucket>/                         bucket "apex-packages" (resolved by id)
   sources/<projectId>/<uploadId>/<filename>.zip      original upload (audit/rebuild)
-  packages/<appId>/<packageId>.apex                  signed application package
+  packages/<appId>/<packageId>.apx                  signed application package
   packages/<appId>/<packageId>.metadata.ajson        metadata sidecar
   deployments/<appId>/current.ajson                  active deployment record
   metadata/<packageId>.ajson                         package metadata mirror
 ```
 
 Download URLs are APEX CLOUD R2 download links with the object key, e.g.
-`https://apex-cloud-0f5f.fly.dev/api/v1/cloud/r2/buckets/<bucketId>/download?key=packages%2Fcom.example.app%2Fpkg.apex`
+`https://apex-cloud-0f5f.fly.dev/api/v1/cloud/r2/buckets/<bucketId>/download?key=packages%2Fcom.example.app%2Fpkg.apx`
 (requires the API key; APEX PACKAGE never hands that URL to unauthenticated
 callers).
 
@@ -93,17 +93,17 @@ real, working endpoint: `<APEX_PUBLIC_URL>/runtime/<appId>[?token=…]`.
 The deployment record reports `provider: "r2-metadata"` and the
 `cloudRuntimeUrl` of the published metadata object, so the split is explicit.
 
-## Running the `.apex` container inside APEX CLOUD
+## Running the `.apx` container inside APEX CLOUD
 
 Not implemented by APEX CLOUD today, and APEX PACKAGE does not pretend
-otherwise. To host `.apex` natively the deployment needs one of:
+otherwise. To host `.apx` natively the deployment needs one of:
 
 ```
-POST /api/package/artifacts  {packageId, appId, content(base64), contentType:"application/vnd.apex.package"}
+POST /api/package/artifacts  {packageId, appId, content(base64), contentType:"application/vnd.apx.package"}
                              → 201 {artifactId, url, digest}
 POST /api/package/deploy     {appId, packageId, access}  → 201 {deploymentId, url}
 GET  /api/runtime/:id                                    → runtime metadata document
-GET  /api/runtime/:id/package                            → the .apex bytes, signed
+GET  /api/runtime/:id/package                            → the .apx bytes, signed
 ```
 
 The runtime must load the container the way `runtime-adapter/` and `sdk/APEX.js`

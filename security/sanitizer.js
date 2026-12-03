@@ -2,7 +2,7 @@
  * security/sanitizer.js — production file selection.
  *
  * Decides which files are development-only and must never reach a shipped
- * .apex package. Rules are explicit and reported, so the build log states
+ * .apx package. Rules are explicit and reported, so the build log states
  * exactly what was excluded and why.
  */
 

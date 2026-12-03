@@ -103,7 +103,7 @@ export const COMPILERS = {
     description: 'Repackage pre-transformed APEX formats',
     availability: () => ({ available: true }),
     compile: compileApexRuntimeProject,
-    produces: ['.apex'],
+    produces: ['.apx'],
   },
 };
 

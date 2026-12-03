@@ -1,7 +1,7 @@
 /**
  * sdk/APEX.js — the APEX.js client runtime.
  *
- * APEX.js is the browser/Node loader for signed ".apex" application packages
+ * APEX.js is the browser/Node loader for signed ".apx" application packages
  * produced by APEX PACKAGE. It is dependency-free and uses only Web standards
  * (`crypto.subtle`, `fetch`, `TextDecoder`), so the same file runs in a page,
  * a worker, and Node 20+.
@@ -440,14 +440,14 @@ export function parsePackage(input) {
     throw new ApexError('PACKAGE_BAD_MAGIC', 'Not an APEX package (invalid magic)');
   }
   if (utf8(buffer.subarray(buffer.length - 8)) !== APEX_FOOTER_MAGIC) {
-    throw new ApexError('PACKAGE_BAD_TRAILER', 'Package trailer is missing (truncated or not a .apex file)');
+    throw new ApexError('PACKAGE_BAD_TRAILER', 'Package trailer is missing (truncated or not a .apx file)');
   }
 
   let pos = 8;
   const formatVersion = u16(buffer, pos);
   pos += 2;
   if (formatVersion !== APEX_FORMAT_VERSION) {
-    throw new ApexError('PACKAGE_UNSUPPORTED_VERSION', `Unsupported .apex format version ${formatVersion}`);
+    throw new ApexError('PACKAGE_UNSUPPORTED_VERSION', `Unsupported .apx format version ${formatVersion}`);
   }
   const flags = u16(buffer, pos);
   pos += 2;
@@ -682,6 +682,8 @@ export class ApexApp {
     this.modules = new Map();
     /** @type {Map<string, Uint8Array>} */
     this.resources = new Map();
+    /** @type {Map<string, Uint8Array>} */
+    this.sourceModules = loaded.sourceModules ?? new Map();
     for (const entry of loaded.pkg.entries) {
       if (/\.(ajs|ats)$/.test(entry.path)) this.modules.set(entry.path, entry.data);
       else this.resources.set(entry.path, entry.data);
@@ -824,7 +826,22 @@ export class ApexApp {
 
     const bytes = this.modules.get(resolved);
     if (!bytes) throw new ApexError('RUNTIME_MODULE_NOT_FOUND', `Module not found in package: ${resolved}`);
-    const decoded = decodeModule(bytes);
+
+    // Endpoint stubs are resolved against the stored source bundle.
+    let moduleBytes = bytes;
+    try {
+      const parsed = JSON.parse(utf8(bytes));
+      if (parsed && parsed.$apex === 'endpoint-stub') {
+        const src = this.sourceModules.get(parsed.module ?? resolved);
+        if (!src) {
+          throw new ApexError('RUNTIME_MODULE_NOT_FOUND', `Endpoint stub "${resolved}" has no source bundle entry (sourceRef ${parsed.sourceRef}); pass sourceBundle to APEX.load`);
+        }
+        moduleBytes = src;
+      }
+    } catch (err) {
+      if (err instanceof ApexError) throw err;
+    }
+    const decoded = decodeModule(moduleBytes);
     const module = { exports: /** @type {any} */ ({}) };
     this._cache.set(resolved, module);
 
@@ -892,6 +909,26 @@ export async function loadPackage(input, opts = {}) {
     throw new ApexError('RUNTIME_INCOMPATIBLE', `Package requires APEX Runtime ${required} but this host provides ${host}`);
   }
   const modules = pkg.entries.filter((e) => /\.(ajs|ats)$/.test(e.path));
+
+  // Resolve endpoint stubs against an optional source bundle.
+  /** @type {Map<string, Uint8Array>} */
+  const sourceModules = new Map();
+  let bundle = opts.sourceBundle ?? null;
+  if (bundle) {
+    if (typeof bundle === 'string') {
+      try { bundle = JSON.parse(bundle); } catch { bundle = null; }
+    } else if (bundle instanceof ArrayBuffer) {
+      try { bundle = JSON.parse(new TextDecoder().decode(bundle)); } catch { bundle = null; }
+    } else if (bundle instanceof Uint8Array) {
+      try { bundle = JSON.parse(new TextDecoder().decode(bundle)); } catch { bundle = null; }
+    }
+    if (bundle && bundle.modules) {
+      for (const [p, b64] of Object.entries(bundle.modules)) {
+        sourceModules.set(p, base64Decode(String(b64)));
+      }
+    }
+  }
+
   if (!modules.some((e) => e.path === pkg.header.entry)) {
     throw new ApexError(
       'RUNTIME_MODULE_UNSUPPORTED',
@@ -900,7 +937,7 @@ export async function loadPackage(input, opts = {}) {
         : `Package entry "${pkg.header.entry}" is missing from the module table`
     );
   }
-  return { pkg, verification };
+  return { pkg, verification, sourceModules };
 }
 
 const APEX = {
@@ -928,13 +965,34 @@ const APEX = {
       const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
       if (!fetchImpl) throw new ApexError('RUNTIME_FETCH_FAILED', 'No fetch implementation available to load the package');
       /** @type {Record<string,string>} */
-      const headers = { accept: 'application/vnd.apex.package, application/octet-stream', ...(opts.headers ?? {}) };
+      const headers = { accept: 'application/vnd.apx.package, application/octet-stream', ...(opts.headers ?? {}) };
       if (opts.token) headers.authorization = `Bearer ${opts.token}`;
       const response = await fetchImpl(source, { headers });
       if (!response.ok) {
         throw new ApexError('RUNTIME_FETCH_FAILED', `Could not fetch the package: HTTP ${response.status}`, { status: response.status, url: source });
       }
       input = new Uint8Array(await response.arrayBuffer());
+
+      // Endpoint-stub packages resolve their compiled modules from a sidecar
+      // source bundle. Fetch it best-effort when not explicitly provided.
+      if (!opts.sourceBundle) {
+        try {
+          const text = new TextDecoder().decode(input);
+          if (text.includes('"$apex":"endpoint-stub"')) {
+            const bundleUrl = String(source).replace(/\/package(\?|$)/, '/source-bundle$1');
+            if (bundleUrl !== source) {
+              const bundleHeaders = { accept: 'application/json', ...(opts.headers ?? {}) };
+              if (opts.token) bundleHeaders.authorization = `Bearer ${opts.token}`;
+              const bundleResponse = await fetchImpl(bundleUrl, { headers: bundleHeaders });
+              if (bundleResponse.ok) {
+                opts = { ...opts, sourceBundle: new Uint8Array(await bundleResponse.arrayBuffer()) };
+              }
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }
     }
     const loaded = await loadPackage(/** @type {any} */ (input), opts);
     return new ApexApp(loaded);

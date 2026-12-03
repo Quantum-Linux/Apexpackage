@@ -1,5 +1,5 @@
 /**
- * packager/apex-reader.js — parses and validates ".apex" packages.
+ * packager/apex-reader.js — parses and validates ".apx" packages.
  *
  * Used by the packager (verification), the API (inspection/download), the APEX
  * Runtime adapter (loading), and the test suite. Reading verifies:
@@ -38,13 +38,13 @@ export function readApexPackage(buffer, opts = {}) {
   if (magic !== APEX_MAGIC) throw new PackageError('Not an APEX package (invalid magic)', 'PACKAGE_BAD_MAGIC');
 
   const footerMagic = buffer.subarray(buffer.length - 8).toString('latin1');
-  if (footerMagic !== APEX_FOOTER_MAGIC) throw new PackageError('Package trailer missing (truncated or not a .apex file)', 'PACKAGE_BAD_TRAILER');
+  if (footerMagic !== APEX_FOOTER_MAGIC) throw new PackageError('Package trailer missing (truncated or not a .apx file)', 'PACKAGE_BAD_TRAILER');
 
   const r = new ByteReader(buffer);
   r.seek(8);
   const formatVersion = r.u16();
   if (formatVersion !== APEX_FORMAT_VERSION) {
-    throw new PackageError(`Unsupported .apex format version ${formatVersion} (this reader implements v${APEX_FORMAT_VERSION})`, 'PACKAGE_UNSUPPORTED_VERSION');
+    throw new PackageError(`Unsupported .apx format version ${formatVersion} (this reader implements v${APEX_FORMAT_VERSION})`, 'PACKAGE_UNSUPPORTED_VERSION');
   }
   const flags = r.u16();
   const headerLen = r.u32();

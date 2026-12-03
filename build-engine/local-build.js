@@ -52,6 +52,9 @@ export async function buildLocal(input) {
     const destination = path.resolve(input.output);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(result.artifactPath, destination);
+    if (result.sourceBundlePath && fs.existsSync(result.sourceBundlePath)) {
+      fs.copyFileSync(result.sourceBundlePath, path.join(path.dirname(destination), 'source-bundle.json'));
+    }
     artifactPath = destination;
   }
   return { ...result, artifactPath };

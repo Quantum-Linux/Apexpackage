@@ -1,7 +1,7 @@
 /**
  * tests/e2e.test.js — proves the required chain:
  *
- *   ZIP upload → automatic build → .apex artifact → APEX CLOUD storage
+ *   ZIP upload → automatic build → .apx artifact → APEX CLOUD storage
  *   → deployment endpoint → APEX Runtime execution
  *
  * Uses the mock APEX CLOUD in package-API mode, asserting that the upload,
@@ -19,7 +19,7 @@ import { readApexPackage } from '../packager/apex-reader.js';
 import { buildLocal } from '../build-engine/local-build.js';
 import { ROOT } from './helpers.js';
 
-test('E2E: sample ZIP → build → .apex → APEX CLOUD → deployment endpoint → runtime', async () => {
+test('E2E: sample ZIP → build → .apx → APEX CLOUD → deployment endpoint → runtime', async () => {
   const cloud = await startMockCloud({ withPackageApi: true });
   const env = makeTestEnv({ cloudUrl: cloud.url, cloudToken: 'mock-cloud-token' });
   const server = await startTestServer({
@@ -56,7 +56,7 @@ test('E2E: sample ZIP → build → .apex → APEX CLOUD → deployment endpoint
     assert.ok(build.logs.some((l) => /compiled 2 module/.test(l.message)));
     assert.ok(build.logs.some((l) => /package verified/.test(l.message)));
 
-    // 3. .apex artifact exists and verifies
+    // 3. .apx artifact exists and verifies
     const artifact = fs.readFileSync(build.artifact.path);
     const pkg = readApexPackage(artifact, { trustedKeys: env.trustedKeys });
     assert.equal(pkg.verification.integrity, true);
@@ -64,12 +64,12 @@ test('E2E: sample ZIP → build → .apex → APEX CLOUD → deployment endpoint
     assert.equal(pkg.header.entry, 'src/main.ajs');
 
     // 4. APEX CLOUD storage: the signed container lands in R2 objects.
-    const storedBytes = cloud.object(`packages/com.apexend.sample/${build.packageId}.apex`);
+    const storedBytes = cloud.object(`packages/com.apexend.sample/${build.packageId}.apx`);
     assert.ok(storedBytes && storedBytes.equals(artifact), 'stored artifact must be byte identical');
     assert.ok(cloud.object(`packages/com.apexend.sample/${build.packageId}.metadata.ajson`), 'metadata sidecar written');
     const paths = cloud.requests().map((r) => `${r.method} ${r.path}`);
     assert.ok(paths.includes(`PUT /api/v1/cloud/r2/buckets/${cloud.bucketId}/objects`));
-    assert.ok(!paths.includes('POST /api/v1/package/artifacts'), 'the JS Worker host must not be fed an .apex container');
+    assert.ok(!paths.includes('POST /api/v1/package/artifacts'), 'the JS Worker host must not be fed an .apx container');
 
     // 5. deployment endpoint
     const packageRecord = server.ctx.store.get('packages', build.packageId);
@@ -114,9 +114,9 @@ test('E2E: offline CLI build produces the same verified artifact structure', asy
   try {
     const zipPath = path.join(env.dir, 'sample.zip');
     fs.writeFileSync(zipPath, sampleZip());
-    const result = await buildLocal({ zipPath, config: env.config, output: path.join(env.dir, 'out.apex') });
-    assert.ok(fs.existsSync(path.join(env.dir, 'out.apex')));
-    const pkg = readApexPackage(fs.readFileSync(path.join(env.dir, 'out.apex')), { trustedKeys: env.trustedKeys });
+    const result = await buildLocal({ zipPath, config: env.config, output: path.join(env.dir, 'out.apx') });
+    assert.ok(fs.existsSync(path.join(env.dir, 'out.apx')));
+    const pkg = readApexPackage(fs.readFileSync(path.join(env.dir, 'out.apx')), { trustedKeys: env.trustedKeys });
     assert.equal(pkg.verification.signature.trusted, true);
     assert.equal(pkg.header.build.language, 'javascript');
     assert.equal(pkg.header.build.manifestSource, 'apex.manifest.json');

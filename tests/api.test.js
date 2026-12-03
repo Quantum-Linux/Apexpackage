@@ -104,7 +104,7 @@ test('API: full authenticated lifecycle from upload to runtime execution', async
 
     const download = await fetch(`${server.url}/api/packages/${pkgId}/download`, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(download.status, 200);
-    assert.equal(download.headers.get('content-type'), 'application/vnd.apex.package');
+    assert.equal(download.headers.get('content-type'), 'application/vnd.apx.package');
     const buffer = Buffer.from(await download.arrayBuffer());
     const pkg = readApexPackage(buffer, { trustedKeys: env.trustedKeys });
     assert.equal(pkg.verification.signature.valid, true);
@@ -129,7 +129,11 @@ test('API: full authenticated lifecycle from upload to runtime execution', async
     assert.equal(packageResponse.status, 200);
     const packageBuffer = Buffer.from(await packageResponse.arrayBuffer());
 
-    const app = await loadApexApp({ buffer: packageBuffer, trustedKeys: env.trustedKeys });
+    const bundleResponse = await fetch(`${server.url}/runtime/${encodeURIComponent('com.apexend.sample')}/source-bundle`);
+    assert.equal(bundleResponse.status, 200);
+    const bundleBuffer = Buffer.from(await bundleResponse.arrayBuffer());
+
+    const app = await loadApexApp({ buffer: packageBuffer, trustedKeys: env.trustedKeys, sourceBundle: bundleBuffer });
     const run = executeApexApp(app, { args: { name: 'HTTP' } });
     assert.equal(run.ok, true, JSON.stringify(run.error));
     assert.equal(run.result.message, 'Hello, HTTP! Welcome to APEXEND.');
@@ -291,7 +295,7 @@ test('API: system capabilities describe compilers, limits and cloud state', asyn
     assert.ok(caps.body.compilers.length >= 7);
     assert.equal(caps.body.cloud.packageApiState, 'absent');
     assert.equal(caps.body.cloud.storageMode, 'r2');
-    assert.ok(caps.body.formats.packages.includes('.apex'));
+    assert.ok(caps.body.formats.packages.includes('.apx'));
     assert.equal(caps.body.limits.network, 'deny');
 
     const health = await call(server.url, '/api/system/health');

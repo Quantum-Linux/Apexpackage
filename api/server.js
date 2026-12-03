@@ -42,14 +42,16 @@ export async function createApp(opts = {}) {
   const store = new FileStore({ dir: config.server.dataDir });
   const artifactStore = new LocalArtifactStore({ dir: path.join(config.server.artifactDir, 'store') });
   const cloud = opts.cloud ?? createApexCloudAdapter(config, { log: logger });
-  const engine = new BuildEngine({ config, store, artifactStore, cloud, logger });
+  const { createStorageRouter } = await import('../cloud-adapter/storage-router.js');
+  const storageRouter = opts.storageRouter ?? createStorageRouter(config, { log: logger });
+  const engine = new BuildEngine({ config, store, artifactStore, cloud, storageRouter, logger });
   const auth = new AuthService({ store, config });
-  const service = new ApexPackageService({ config, store, artifactStore, cloud, engine, auth, logger });
+  const service = new ApexPackageService({ config, store, artifactStore, cloud, storageRouter, engine, auth, logger });
 
   await auth.bootstrap();
   await engine.recover();
 
-  return { config, store, artifactStore, service, auth, engine, cloud, logger };
+  return { config, store, artifactStore, service, auth, engine, cloud, storageRouter, logger };
 }
 
 /**
@@ -276,7 +278,7 @@ export function createServer(ctx) {
       const user = await auth.requireUser(req);
       const result = service.downloadPackage(decodeURIComponent(pkgDownloadMatch[1]), user.id);
       sendBuffer(res, 200, result.buffer, {
-        'content-type': 'application/vnd.apex.package',
+        'content-type': 'application/vnd.apx.package',
         'content-disposition': `attachment; filename="${result.filename}"`,
         'x-apex-package-digest': result.digest,
         'x-apex-package-signature': result.signature?.valid ? 'valid' : 'unverified',
@@ -356,10 +358,23 @@ export function createServer(ctx) {
     if (method === 'GET' && runtimePkgMatch) {
       const resolved = await resolveRuntime({ req, appId: decodeURIComponent(runtimePkgMatch[1]), url, ctx });
       sendBuffer(res, 200, resolved.buffer, {
-        'content-type': 'application/vnd.apex.package',
+        'content-type': 'application/vnd.apx.package',
         'x-apex-package-id': resolved.header.packageId,
         'x-apex-package-digest': resolved.record.digest,
         'x-apex-runtime-version': resolved.header.runtimeVersion,
+        'cache-control': 'private, max-age=60',
+      });
+      return true;
+    }
+    const runtimeBundleMatch = /^\/runtime\/([^/]+)\/source-bundle$/.exec(pathname);
+    if (method === 'GET' && runtimeBundleMatch) {
+      const appId = decodeURIComponent(runtimeBundleMatch[1]);
+      const token = url.searchParams.get('token') ?? null;
+      let viewer = null;
+      try { viewer = (await auth.resolveRequest(req)).user; } catch { viewer = null; }
+      const resolved = await ctx.service.resolveRuntimeSourceBundle(appId, { token, viewer });
+      sendBuffer(res, 200, resolved.buffer, {
+        'content-type': 'application/json',
         'cache-control': 'private, max-age=60',
       });
       return true;
@@ -369,11 +384,11 @@ export function createServer(ctx) {
     const runtimeRootMatch = /^\/runtime\/([^/]+)$/.exec(pathname);
     if (method === 'GET' && runtimeRootMatch) {
       const appId = decodeURIComponent(runtimeRootMatch[1]);
-      const acceptsPackage = String(req.headers.accept ?? '').includes('application/vnd.apex.package');
+      const acceptsPackage = String(req.headers.accept ?? '').includes('application/vnd.apx.package');
       if (acceptsPackage) {
         const resolved = await resolveRuntime({ req, appId, url, ctx });
         sendBuffer(res, 200, resolved.buffer, {
-          'content-type': 'application/vnd.apex.package',
+          'content-type': 'application/vnd.apx.package',
           'x-apex-package-id': resolved.header.packageId,
           'x-apex-package-digest': resolved.record.digest,
         });

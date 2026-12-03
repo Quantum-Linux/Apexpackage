@@ -7,7 +7,7 @@
  *   analyzing   → validate archive, extract, detect language, load manifest
  *   compiling   → language compiler produces APEX modules
  *   transforming→ resources transformed to .ajson/.AML/.awasm/.alib/.dev
- *   packaging   → .apex container assembled with integrity manifest
+ *   packaging   → .apx container assembled with integrity manifest
  *   signing     → Ed25519 signature over header+TOC+manifest+payload
  *
  * Upload/deploy happen in the API process (build-engine/engine.js) so the
@@ -195,10 +195,36 @@ export async function runBuildPipeline(input) {
       return entry;
     });
 
-    // ---------------- packaging ----------------
-    input.onProgress('packaging', 'assembling .apex container');
-    const manifestAml = manifestToAml(manifest);
+    // ---------------- source bundle (root source lives in the store, not in the .apx) ----------------
+    // Compiled modules are stored as a content-addressed bundle in the artifact
+    // store (and mirrored to APEX CLOUD). The .apx itself ships only thin
+    // endpoint stubs that reference this bundle, so decompiling the .apx never
+    // recovers the compiled or source code.
     const packageId = `${manifest.id.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${manifest.version}-${input.buildId.slice(-6)}`;
+    const packageDir = path.join(input.artifactDir, packageId);
+    fs.mkdirSync(packageDir, { recursive: true });
+    const bundleModules = {};
+    for (const m of compiled.modules) bundleModules[m.path] = m.data.toString('base64');
+    const bundleDraft = { version: 1, modules: bundleModules };
+    const bundleJson = JSON.stringify(bundleDraft);
+    const sourceBundleHash = `sha256:${sha256Hex(Buffer.from(bundleJson))}`;
+    bundleDraft.sourceRef = sourceBundleHash;
+    const finalBundleJson = JSON.stringify(bundleDraft);
+    const sourceBundleBuffer = Buffer.from(finalBundleJson, 'utf8');
+    fs.writeFileSync(path.join(packageDir, 'source-bundle.json'), sourceBundleBuffer);
+    input.log(`stored source bundle: ${compiled.modules.length} module(s), ${sourceBundleBuffer.length} bytes, ${sourceBundleHash}`);
+
+    // Endpoint stubs replace compiled module bodies inside the .apx.
+    const endpointEntries = finalEntries.map((entry) => {
+      const isModule = /\.(ajs|ats)$/.test(entry.path);
+      if (!isModule) return entry;
+      const stub = { $apex: 'endpoint-stub', module: entry.path, sourceRef: sourceBundleHash, kind: entry.meta?.kind ?? 'module' };
+      return { ...entry, data: Buffer.from(JSON.stringify(stub), 'utf8'), meta: { ...(entry.meta ?? {}), endpointStub: true, sourceRef: sourceBundleHash } };
+    });
+
+    // ---------------- packaging ----------------
+    input.onProgress('packaging', 'assembling .apx container (endpoint stubs only)');
+    const manifestAml = manifestToAml(manifest);
     const unsigned = buildApexPackage({
       appId: manifest.id,
       appName: manifest.name,
@@ -210,7 +236,7 @@ export async function runBuildPipeline(input) {
       projectId: input.projectId,
       packageId,
       manifestAml,
-      entries: finalEntries.map((e) => ({ path: e.path, data: e.data, kind: e.meta?.kind ?? 'resource', meta: e.meta })),
+      entries: endpointEntries.map((e) => ({ path: e.path, data: e.data, kind: e.meta?.kind ?? 'resource', meta: e.meta })),
       signingKey: null,
       obfuscated: ctx.options.obfuscate,
       capabilities: manifest.capabilities,
@@ -245,7 +271,7 @@ export async function runBuildPipeline(input) {
           projectId: input.projectId,
           packageId,
           manifestAml,
-          entries: finalEntries.map((e) => ({ path: e.path, data: e.data, kind: e.meta?.kind ?? 'resource', meta: e.meta })),
+          entries: endpointEntries.map((e) => ({ path: e.path, data: e.data, kind: e.meta?.kind ?? 'resource', meta: e.meta })),
           signingKey: key,
           obfuscated: ctx.options.obfuscate,
           capabilities: manifest.capabilities,
@@ -269,15 +295,18 @@ export async function runBuildPipeline(input) {
     }
     input.log(`package verified: ${reread.entries.length} entries, ${signed.buffer.length} bytes, integrity ok`);
 
-    const artifactDir = path.join(input.artifactDir, packageId);
-    fs.mkdirSync(artifactDir, { recursive: true });
-    const artifactPath = path.join(artifactDir, `${sha256Hex(signed.buffer).slice(0, 16)}.apex`);
+    fs.mkdirSync(packageDir, { recursive: true });
+    const artifactPath = path.join(packageDir, `${sha256Hex(signed.buffer).slice(0, 16)}.apx`);
     fs.writeFileSync(artifactPath, signed.buffer);
+    const sourceBundlePath = path.join(packageDir, 'source-bundle.json');
 
     return {
       packageId,
       artifactPath,
       artifactBytes: signed.buffer.length,
+      sourceBundlePath,
+      sourceBundleBytes: sourceBundleBuffer.length,
+      sourceBundleHash: sourceBundleHash,
       fileDigest: `sha256:${sha256Hex(signed.buffer)}`,
       header: signed.header,
       toc: signed.toc,

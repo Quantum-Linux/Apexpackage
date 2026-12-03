@@ -42,6 +42,7 @@ export class BuildEngine {
    *   store: import('../storage/file-store.js').FileStore,
    *   artifactStore: import('../storage/local-artifact-store.js').LocalArtifactStore,
    *   cloud: import('../cloud-adapter/index.js').ApexCloudAdapter,
+   *   storageRouter?: import('../cloud-adapter/storage-router.js').StorageRouter,
    *   concurrency?: number,
    *   logger?: (message: string) => void,
    * }} opts
@@ -51,6 +52,8 @@ export class BuildEngine {
     this.store = opts.store;
     this.artifactStore = opts.artifactStore;
     this.cloud = opts.cloud;
+    this.storageRouter = opts.storageRouter ?? null;
+    this._storageRouterPromise = null;
     this.logger = opts.logger ?? (() => {});
     this.concurrency = opts.concurrency ?? 2;
     /** @type {Map<string, { child: import('node:child_process').ChildProcess, timer: NodeJS.Timeout, startedAt: number }>} */
@@ -309,6 +312,30 @@ export class BuildEngine {
     } catch (err) {
       cloudUpload = { ok: false, provider: 'none', error: (err && err.message) || String(err) };
     }
+
+    // Mirror the compiled source bundle to the configured storage backend so the
+    // .apx stays endpoint-only while the real modules live in the chosen store.
+    let sourceBundleSync = { ok: false, provider: 'local', reason: 'no bundle' };
+    try {
+      if (result.sourceBundlePath && fs.existsSync(result.sourceBundlePath)) {
+        const { createStorageRouter } = await import('../cloud-adapter/storage-router.js');
+        const router = this.storageRouter ?? createStorageRouter(this.config);
+        this.storageRouter = router;
+        const bundleBuffer = fs.readFileSync(result.sourceBundlePath);
+        const key = `source-bundles/${result.header.appId}/${result.packageId}.json`;
+        sourceBundleSync = await router.putSource(key, bundleBuffer, 'application/json');
+        this.appendLog(
+          buildId,
+          sourceBundleSync.ok ? 'info' : 'warn',
+          sourceBundleSync.ok
+            ? `source bundle mirrored to ${sourceBundleSync.provider}: ${sourceBundleSync.key ?? key}`
+            : `source bundle mirror skipped: ${sourceBundleSync.error ?? sourceBundleSync.reason ?? 'unknown reason'} (bundle remains local)`
+        );
+      }
+    } catch (err) {
+      sourceBundleSync = { ok: false, provider: 'none', error: (err && err.message) || String(err) };
+      this.appendLog(buildId, 'warn', `source bundle mirror failed: ${sourceBundleSync.error}`);
+    }
     this.appendLog(
       buildId,
       cloudUpload.ok ? 'info' : 'warn',
@@ -331,6 +358,8 @@ export class BuildEngine {
       entry: result.header.entry,
       access,
       artifactPath: result.artifactPath,
+      sourceBundlePath: result.sourceBundlePath ?? null,
+      sourceBundleSync: sourceBundleSync,
       artifactBytes: result.artifactBytes,
       digest: result.fileDigest,
       signature: result.signing,

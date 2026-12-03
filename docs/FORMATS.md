@@ -5,9 +5,9 @@ little endian. Sizes are bytes. “MUST”/“MUST NOT” are normative.
 
 ---
 
-## 1. `.apex` application package
+## 1. `.apx` application package
 
-A `.apex` file is a self-describing binary container. It is **not** a ZIP.
+A `.apx` file is a self-describing binary container. It is **not** a ZIP.
 
 ```
 offset  field
@@ -164,7 +164,7 @@ Rules:
 - Comments in the source XML are dropped; text nodes are trimmed and internal
   whitespace runs collapsed; CDATA is preserved as a text node.
 
-`.AML` is the on-disk form of the application manifest inside `.apex`
+`.AML` is the on-disk form of the application manifest inside `.apx`
 (`manifest.AML`). XML resources are converted to `.AML` by parsing into a tree
 and re-serialising — not by renaming (see `transformer/xml.js`,
 `transformer/xml-parser.js`).

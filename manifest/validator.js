@@ -111,7 +111,7 @@ export function validateManifest(manifest) {
     error('security.exposeSources', 'UNSAFE_SECURITY_SETTING', 'security.exposeSources is not permitted: production packages must not ship original sources');
   }
   if (manifest.security?.signing === false) {
-    warn('security.signing', 'UNSIGNED_PACKAGE', 'signing is disabled — the produced .apex will fail runtime signature verification unless the runtime allows unsigned packages');
+    warn('security.signing', 'UNSIGNED_PACKAGE', 'signing is disabled — the produced .apx will fail runtime signature verification unless the runtime allows unsigned packages');
   }
   if (manifest.security?.requireSignature === false) {
     warn('security.requireSignature', 'IGNORED', 'requireSignature=false is ignored: APEX CLOUD package endpoints always require a signed package');

@@ -3,7 +3,7 @@
 The APEX Manifest is the contract between an application and the APEXEND
 platform: it declares identity, entry point, runtime compatibility, requested
 capabilities, build behaviour, resources and deployment policy. APEX PACKAGE
-refuses to build a project whose manifest violates it, and every `.apex` package
+refuses to build a project whose manifest violates it, and every `.apx` package
 carries the normalised manifest inside the container.
 
 | Artifact | Path |
@@ -113,7 +113,7 @@ build error, not a silent downgrade.
 </manifest>
 ```
 
-The manifest embedded in a `.apex` package is this AML form, so a runtime can
+The manifest embedded in a `.apx` package is this AML form, so a runtime can
 enforce capabilities without parsing the author's original JSON.
 
 ## Validation output

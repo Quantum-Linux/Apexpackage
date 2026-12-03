@@ -73,7 +73,7 @@ polls.
 | --- | --- | --- |
 | uploads | `data/uploads/<uploadId>.zip` | re-buildable, never executed |
 | metadata | `data/apex-package.json` | atomic replace, mutex-serialised |
-| artifacts | `artifacts/packages/<packageId>/<sha16>.apex` | content addressed |
+| artifacts | `artifacts/packages/<packageId>/<sha16>.apx` | content addressed |
 | build workspaces | `var/builds/<buildId>/` | deleted at the end of every build |
 | signing keys | `config/keys/` | gitignored, 0600 private key |
 | cloud copies | APEX CLOUD R2 / package API | recorded per package |

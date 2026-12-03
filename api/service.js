@@ -24,6 +24,7 @@ export class ApexPackageService {
    *   store: import('../storage/file-store.js').FileStore,
    *   artifactStore: import('../storage/local-artifact-store.js').LocalArtifactStore,
    *   cloud: import('../cloud-adapter/index.js').ApexCloudAdapter,
+   *   storageRouter?: import('../cloud-adapter/storage-router.js').StorageRouter,
    *   engine: import('../build-engine/engine.js').BuildEngine,
    *   auth: import('./auth.js').AuthService,
    *   logger?: (m: string) => void,
@@ -34,6 +35,7 @@ export class ApexPackageService {
     this.store = opts.store;
     this.artifactStore = opts.artifactStore;
     this.cloud = opts.cloud;
+    this.storageRouter = opts.storageRouter ?? null;
     this.engine = opts.engine;
     this.auth = opts.auth;
     this.logger = opts.logger ?? (() => {});
@@ -290,7 +292,7 @@ export class ApexPackageService {
     const pkg = readApexPackage(buffer);
     return {
       buffer,
-      filename: `${record.appId}-${record.version}.apex`,
+      filename: `${record.appId}-${record.version}.apx`,
       digest: record.digest,
       header: pkg.header,
       signature: pkg.verification.signature,
@@ -460,6 +462,41 @@ export class ApexPackageService {
     return { record: selected, buffer, header: pkg.header, entries: pkg.entries.length, manifestAml: pkg.manifestAml };
   }
 
+  /**
+   * Access-controlled source bundle fetch (endpoint stubs resolve against this).
+   * @param {string} appId
+   * @param {{ token?: string|null, viewer?: { id: string } | null, version?: string|null }} ctx
+   */
+  async resolveRuntimeSourceBundle(appId, ctx) {
+    const candidates = this.store.find('packages', (/** @type {any} */ p) => p.appId === appId).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (candidates.length === 0) throw new ApiError(404, 'APP_NOT_FOUND', `No package is published for application "${appId}"`);
+    const selected = ctx.version ? candidates.find((c) => c.version === ctx.version) : candidates[0];
+    if (!selected) throw new ApiError(404, 'VERSION_NOT_FOUND', `Version "${ctx.version}" is not published for "${appId}"`);
+
+    const access = selected.access ?? 'private';
+    if (access === 'private') {
+      const tokenOk = ctx.token ? verifyRuntimeToken(ctx.token, this.config.auth.jwtSecret, { appId }).valid : false;
+      const isOwner = ctx.viewer && selected.userId === ctx.viewer.id;
+      if (!tokenOk && !isOwner) throw new ApiError(401, 'RUNTIME_ACCESS_DENIED', 'This package is private: supply ?token=<runtime token>');
+    } else if (access === 'authenticated' && !ctx.viewer) {
+      throw new ApiError(401, 'RUNTIME_ACCESS_DENIED', 'This package requires an authenticated caller');
+    }
+    const bundlePath = selected.sourceBundlePath;
+    if (bundlePath && fs.existsSync(bundlePath)) {
+      return { record: selected, buffer: fs.readFileSync(bundlePath) };
+    }
+    // Fall back to the configured storage backend (Cloudflare/custom/APEX CLOUD).
+    const router = this.storageRouter;
+    if (router) {
+      const key = `source-bundles/${selected.appId}/${selected.id}.json`;
+      const fetched = await router.getSource(key);
+      if (fetched.ok && fetched.buffer) {
+        return { record: selected, buffer: fetched.buffer };
+      }
+    }
+    throw new ApiError(410, 'SOURCE_BUNDLE_MISSING', 'The source bundle is no longer available on this server or its storage backend');
+  }
+
   // ------------------------------------------------------------------
   // System
   // ------------------------------------------------------------------
@@ -481,7 +518,7 @@ export class ApexPackageService {
       formats: {
         modules: ['.ajs', '.ats'],
         resources: ['.AML', '.ajson', '.awasm', '.alib', '.dev'],
-        packages: ['.apex'],
+        packages: ['.apx'],
       },
       capabilities: CAPABILITIES,
       targets: TARGETS,

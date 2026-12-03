@@ -7,10 +7,10 @@
  *   keys generate [--force]      create an Ed25519 signing key
  *   detect <project.zip>         run detection only
  *   build <project.zip>          full pipeline, offline (no cloud upload)
- *   inspect <package.apex>       print package structure
- *   verify <package.apex>        verify integrity + signature
- *   extract <package.apex> <dir> extract package contents
- *   runtime <package.apex>       execute a package with the APEX Runtime
+ *   inspect <package.apx>       print package structure
+ *   verify <package.apx>        verify integrity + signature
+ *   extract <package.apx> <dir> extract package contents
+ *   runtime <package.apx>       execute a package with the APEX Runtime
  *   cloud                        probe APEX CLOUD capabilities
  *   users create <email> <pass>  create a local account
  *   apikey create <email>        issue an API key
@@ -46,12 +46,13 @@ Usage: apex-package <command> [options]
   serve                          start API + developer dashboard
   keys generate [--force]        generate the Ed25519 signing key
   detect <project.zip>           analyse a project (no build)
-  build <project.zip> [--out f]  build a .apex package locally
-  inspect <package.apex>         show package structure
-  verify <package.apex>          verify integrity + signature
-  extract <package.apex> <dir>   extract a package
-  runtime <package.apex>         execute a package in APEX Runtime
+  build <project.zip> [--out f]  build a .apx package locally
+  inspect <package.apx>         show package structure
+  verify <package.apx>          verify integrity + signature
+  extract <package.apx> <dir>   extract a package
+  runtime <package.apx>         execute a package in APEX Runtime
   cloud                          probe APEX CLOUD capabilities
+  storage                        probe configured storage backend (apex/cloudflare/custom/local)
   users create <email> <password>
   apikey create <email> [name]
   formats                        list supported formats and pipelines
@@ -85,6 +86,8 @@ async function main() {
       return runtimeCommand(args[0]);
     case 'cloud':
       return cloudCommand();
+    case 'storage':
+      return storageCommand();
     case 'users':
       return usersCommand(args);
     case 'apikey':
@@ -190,7 +193,7 @@ async function buildCommand(argv) {
   const outIndex = argv.indexOf('--out');
   const output = outIndex !== -1 ? argv[outIndex + 1] : null;
   if (!zipPath) {
-    console.error('Usage: apex-package build <project.zip> [--out package.apex]');
+    console.error('Usage: apex-package build <project.zip> [--out package.apx]');
     process.exitCode = 1;
     return;
   }
@@ -207,13 +210,13 @@ async function buildCommand(argv) {
 }
 
 function inspectCommand(file) {
-  if (!file) throw new Error('Usage: apex-package inspect <package.apex>');
+  if (!file) throw new Error('Usage: apex-package inspect <package.apx>');
   const info = inspectPackage(fs.readFileSync(file));
   console.log(JSON.stringify(info, null, 2));
 }
 
 function verifyCommand(file) {
-  if (!file) throw new Error('Usage: apex-package verify <package.apex>');
+  if (!file) throw new Error('Usage: apex-package verify <package.apx>');
   const buffer = fs.readFileSync(file);
   const trustedKeys = collectTrustedKeys();
   const pkg = readApexPackage(buffer);
@@ -261,7 +264,7 @@ function collectTrustedKeys() {
 }
 
 function extractCommand(file, dir) {
-  if (!file || !dir) throw new Error('Usage: apex-package extract <package.apex> <dir>');
+  if (!file || !dir) throw new Error('Usage: apex-package extract <package.apx> <dir>');
   const pkg = readApexPackage(fs.readFileSync(file));
   const entries = extractPackageEntries(pkg);
   const root = path.resolve(dir);
@@ -277,8 +280,11 @@ function extractCommand(file, dir) {
 }
 
 async function runtimeCommand(file) {
-  if (!file) throw new Error('Usage: apex-package runtime <package.apex>');
-  const app = await loadApexApp({ buffer: fs.readFileSync(file), trustedKeys: collectTrustedKeys() });
+  if (!file) throw new Error('Usage: apex-package runtime <package.apx>');
+  const resolvedFile = path.resolve(file);
+  const bundlePath = path.join(path.dirname(resolvedFile), 'source-bundle.json');
+  const sourceBundle = fs.existsSync(bundlePath) ? fs.readFileSync(bundlePath) : undefined;
+  const app = await loadApexApp({ buffer: fs.readFileSync(resolvedFile), trustedKeys: collectTrustedKeys(), sourceBundle });
   const run = executeApexApp(app, { grant: [...(app.manifest.capabilities ?? []), 'network.fetch'] });
   console.log(
     JSON.stringify(
@@ -294,6 +300,13 @@ async function cloudCommand() {
   const adapter = createApexCloudAdapter(config, { log: (m) => console.log(m) });
   const caps = await adapter.probe({ force: true });
   console.log(JSON.stringify(caps, null, 2));
+}
+
+async function storageCommand() {
+  const { createStorageRouter } = await import('../cloud-adapter/storage-router.js');
+  const router = createStorageRouter(config, { log: (m) => console.log(m) });
+  const probe = await router.probe();
+  console.log(JSON.stringify({ provider: router.provider, configured: router.isConfigured(), ...probe }, null, 2));
 }
 
 async function usersCommand(argv) {
@@ -330,7 +343,7 @@ function formatsCommand() {
     ['.dex / .apk', '.dev', 'DEX validated, classes indexed, APEX container'],
     ['.css', 'resources/*.css', 'token-aware minification'],
     ['.html', 'resources/*.html', 'asset reference rewriting, dev script removal'],
-    ['all', '.apex', 'binary package: header + TOC + manifest + payload + integrity + signature'],
+    ['all', '.apx', 'binary package: header + TOC + manifest + payload + integrity + signature'],
   ];
   for (const [a, b, c] of rows) console.log(`${a.padEnd(18)} → ${b.padEnd(22)} ${c}`);
 }

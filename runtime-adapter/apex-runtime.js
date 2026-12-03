@@ -1,7 +1,7 @@
 /**
  * runtime-adapter/apex-runtime.js — reference APEX Runtime (JavaScript host).
  *
- * Loads a ".apex" package from an authorized APEX CLOUD endpoint (or a buffer),
+ * Loads a ".apx" package from an authorized APEX CLOUD endpoint (or a buffer),
  * then:
  *   1. verifies container integrity (per-entry SHA-256 + integrity root),
  *   2. verifies the Ed25519 signature against a trust store,
@@ -37,6 +37,7 @@ export const RUNTIME_TYPE = 'apex-runtime-js';
  * @param {{
  *   url?: string,
  *   buffer?: Buffer,
+ *   sourceBundle?: Buffer | object,
  *   token?: string,
  *   fetchImpl?: typeof fetch,
  *   trustedKeys?: Record<string, string>,
@@ -47,18 +48,36 @@ export const RUNTIME_TYPE = 'apex-runtime-js';
  */
 export async function loadApexApp(options) {
   let buffer = options.buffer;
+  let sourceBundle = options.sourceBundle ?? null;
   if (!buffer) {
     if (!options.url) throw new PackageError('loadApexApp requires a url or buffer', 'RUNTIME_NO_SOURCE');
     const fetchImpl = options.fetchImpl ?? globalThis.fetch;
     /** @type {Record<string,string>} */
-    const headers = { accept: 'application/vnd.apex.package, application/octet-stream' };
+    const headers = { accept: 'application/vnd.apx.package, application/octet-stream' };
     if (options.token) headers.authorization = `Bearer ${options.token}`;
     const response = await fetchImpl(options.url, { headers });
     if (!response.ok) {
       throw new PackageError(`Runtime could not fetch the package from ${options.url}: HTTP ${response.status}`, 'RUNTIME_FETCH_FAILED');
     }
     buffer = Buffer.from(await response.arrayBuffer());
+
+    // Endpoint-stub packages resolve their compiled modules from a sidecar
+    // source bundle. Fetch it best-effort when not explicitly provided.
+    if (!sourceBundle) {
+      const bundleUrl = String(options.url).replace(/\/package(\?|$)/, '/source-bundle$1');
+      if (bundleUrl !== options.url) {
+        try {
+          const bundleHeaders = { accept: 'application/json' };
+          if (options.token) bundleHeaders.authorization = `Bearer ${options.token}`;
+          const bundleResponse = await fetchImpl(bundleUrl, { headers: bundleHeaders });
+          if (bundleResponse.ok) sourceBundle = Buffer.from(await bundleResponse.arrayBuffer());
+        } catch {
+          /* bundle unavailable; stubs will fail loudly if executed */
+        }
+      }
+    }
   }
+  if (sourceBundle && !options.sourceBundle) options.sourceBundle = sourceBundle;
 
   const pkg = readApexPackage(buffer, { trustedKeys: options.trustedKeys });
   const manifest = readAml(pkg.manifestAml);
@@ -99,6 +118,22 @@ export async function loadApexApp(options) {
     if (/\.(ajs|ats)$/.test(entry.path)) modules.set(entry.path, { path: entry.path, kind: entry.kind, data: entry.data });
     else resources.set(entry.path, entry.data);
   }
+
+  // Resolve endpoint stubs against a (possibly provided) source bundle. The
+  // .apx ships only stubs; the real compiled modules live in the store.
+  /** @type {Map<string, Buffer>} */
+  const sourceModules = new Map();
+  let bundle = options.sourceBundle ?? null;
+  if (bundle) {
+    if (Buffer.isBuffer(bundle)) {
+      try { bundle = JSON.parse(bundle.toString('utf8')); } catch { bundle = null; }
+    }
+    if (bundle && bundle.modules) {
+      for (const [p, b64] of Object.entries(bundle.modules)) {
+        sourceModules.set(p, Buffer.from(String(b64), 'base64'));
+      }
+    }
+  }
   if (!modules.has(pkg.header.entry)) {
     const kinds = [...modules.keys()];
     if (kinds.length === 0) {
@@ -116,6 +151,7 @@ export async function loadApexApp(options) {
     manifest,
     modules,
     resources,
+    sourceModules,
     entry: pkg.header.entry,
     verification: { integrity: pkg.verification.integrity, signature, compatible, trusted },
   };
@@ -221,7 +257,23 @@ export function executeApexApp(app, options = {}) {
     const moduleRecord = app.modules.get(resolved);
     if (!moduleRecord) throw new Error(`Module not found in package: ${resolved}`);
 
-    const decoded = decodeModule(moduleRecord.data);
+    // Endpoint stubs are resolved against the stored source bundle.
+    let moduleData = moduleRecord.data;
+    try {
+      const parsed = JSON.parse(moduleData.toString('utf8'));
+      if (parsed && parsed.$apex === 'endpoint-stub') {
+        const src = app.sourceModules.get(parsed.module ?? resolved);
+        if (!src) {
+          throw new Error(`Endpoint stub "${resolved}" has no source bundle entry (sourceRef ${parsed.sourceRef}); pass the source bundle to loadApexApp`);
+        }
+        moduleData = src;
+      }
+    } catch (err) {
+      if (err && /Endpoint stub/.test(err.message)) throw err;
+      // not a stub; use the data as-is
+    }
+
+    const decoded = decodeModule(moduleData);
     if (decoded.sourceDigest) {
       // Digests are informational at runtime (integrity is already checked at
       // the container level); a mismatch indicates a corrupted module.

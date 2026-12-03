@@ -26,7 +26,7 @@ async function buildSample(env) {
   return buildLocal({ zipPath, config: env.config, appInfo: {} });
 }
 
-test('sample project builds into a signed, verified .apex package', async () => {
+test('sample project builds into a signed, verified .apx package', async () => {
   const env = makeTestEnv();
   try {
     const result = await buildSample(env);
@@ -68,7 +68,8 @@ test('compiled modules are transformed, not renamed', async () => {
   try {
     const result = await buildSample(env);
     const pkg = readApexPackage(fs.readFileSync(result.artifactPath));
-    const main = decodeModule(pkg.entries.find((e) => e.path === 'src/main.ajs').data);
+    const bundle = JSON.parse(fs.readFileSync(result.sourceBundlePath, 'utf8'));
+    const main = decodeModule(Buffer.from(bundle.modules['src/main.ajs'], 'base64'));
     assert.equal(main.lang, 'js');
     assert.deepEqual(main.deps.sort(), ['config/app.ajson', 'src/lib/greeter.ajs']);
     assert.ok(main.code.includes('apex:src/lib/greeter.ajs'), 'require must be linked to the package path');
@@ -98,7 +99,7 @@ test('tampering with package bytes is detected', async () => {
     const result = await buildSample(env);
     const buffer = fs.readFileSync(result.artifactPath);
     // Flip a payload byte (inside the module text).
-    const target = buffer.indexOf(Buffer.from('Hello, '));
+    const target = buffer.indexOf(Buffer.from('endpoint-stub'));
     assert.ok(target > 0);
     const tampered = Buffer.from(buffer);
     tampered[target] = 'J'.charCodeAt(0);
@@ -118,7 +119,7 @@ test('APEX Runtime loads the package and executes the app', async () => {
   const env = makeTestEnv();
   try {
     const result = await buildSample(env);
-    const app = await loadApexApp({ buffer: fs.readFileSync(result.artifactPath), trustedKeys: env.trustedKeys });
+    const app = await loadApexApp({ buffer: fs.readFileSync(result.artifactPath), trustedKeys: env.trustedKeys, sourceBundle: fs.readFileSync(result.sourceBundlePath) });
     assert.equal(app.verification.integrity, true);
     assert.equal(app.verification.signature.trusted, true);
     assert.equal(app.verification.compatible, true);
@@ -175,7 +176,7 @@ test('runtime enforces capability grants for network access', async () => {
   const env = makeTestEnv();
   try {
     const result = await buildSample(env);
-    const app = await loadApexApp({ buffer: fs.readFileSync(result.artifactPath), trustedKeys: env.trustedKeys });
+    const app = await loadApexApp({ buffer: fs.readFileSync(result.artifactPath), trustedKeys: env.trustedKeys, sourceBundle: fs.readFileSync(result.sourceBundlePath) });
     // Inject a module that attempts a granted capability check.
     app.modules.set(
       'probe.ajs',
@@ -207,7 +208,7 @@ test('package extraction reproduces the payload', async () => {
     const pkg = readApexPackage(fs.readFileSync(result.artifactPath));
     const entries = extractPackageEntries(pkg);
     assert.equal(entries.size, 7);
-    assert.ok(entries.get('src/main.ajs').toString().startsWith('/*!APEX-JS'));
+    assert.ok(entries.get('src/main.ajs').toString().includes('endpoint-stub'));
     const inspection = inspectPackage(fs.readFileSync(result.artifactPath));
     assert.equal(inspection.signed, true);
     assert.equal(inspection.entries.length, 7);
@@ -278,12 +279,12 @@ test('TypeScript pipeline compiles to .ats when the compiler is installed', asyn
     const paths = pkg.entries.map((e) => e.path).sort();
     assert.ok(paths.includes('src/main.ats'));
     assert.ok(paths.includes('src/math.ats'));
-    const main = decodeModule(pkg.entries.find((e) => e.path === 'src/main.ats').data);
+    const main = decodeModule(Buffer.from(JSON.parse(fs.readFileSync(result.sourceBundlePath, 'utf8')).modules['src/main.ats'], 'base64'));
     assert.equal(main.lang, 'ts');
     assert.ok(main.code.includes('apex:src/math.ats'));
     assert.ok(!main.code.includes(': number'), 'types must be erased');
 
-    const app = await loadApexApp({ buffer: fs.readFileSync(result.artifactPath), trustedKeys: env.trustedKeys });
+    const app = await loadApexApp({ buffer: fs.readFileSync(result.artifactPath), trustedKeys: env.trustedKeys, sourceBundle: fs.readFileSync(result.sourceBundlePath) });
     const run = executeApexApp(app);
     assert.equal(run.ok, true, JSON.stringify(run.error));
     assert.deepEqual(run.result, { total: 42 });

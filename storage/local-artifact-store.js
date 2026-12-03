@@ -1,7 +1,7 @@
 /**
  * storage/local-artifact-store.js — content addressed artifact storage.
  *
- * Artifacts are written under <artifactDir>/<packageId>/<sha256>.apex with a
+ * Artifacts are written under <artifactDir>/<packageId>/<sha256>.apx with a
  * sidecar metadata file, and are only served through access-controlled API
  * routes (never as static files).
  */
@@ -23,7 +23,7 @@ export class LocalArtifactStore {
     const digest = sha256Hex(input.buffer);
     const dir = path.join(this.dir, input.packageId);
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${digest.slice(0, 16)}.apex`);
+    const file = path.join(dir, `${digest.slice(0, 16)}.apx`);
     fs.writeFileSync(file, input.buffer);
     const metaPath = `${file}.json`;
     fs.writeFileSync(
@@ -64,6 +64,6 @@ export class LocalArtifactStore {
   listFiles(packageId) {
     const dir = path.join(this.dir, packageId);
     if (!fs.existsSync(dir)) return [];
-    return fs.readdirSync(dir).filter((f) => f.endsWith('.apex'));
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.apx'));
   }
 }

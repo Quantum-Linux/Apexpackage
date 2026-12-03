@@ -256,7 +256,7 @@ export function compileApexRuntimeProject(ctx) {
   /** @type {Array<{ path: string, data: Buffer, meta: Record<string, unknown> }>} */
   const resources = [];
   for (const [filePath, data] of [...ctx.files.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    if (/\.apex$/i.test(filePath)) {
+    if (/\.apx$/i.test(filePath)) {
       ctx.log(`ignored existing package ${filePath} (rebuilt from source formats)`);
       continue;
     }

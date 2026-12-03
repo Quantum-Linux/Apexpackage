@@ -44,7 +44,7 @@ test('artifact upload is stored in APEX CLOUD R2 objects and is downloadable', a
     });
     assert.equal(result.ok, true);
     assert.equal(result.provider, 'r2');
-    assert.equal(result.key, 'packages/com.example.demo/com-example-demo-1.0.0-abc123.apex');
+    assert.equal(result.key, 'packages/com.example.demo/com-example-demo-1.0.0-abc123.apx');
     const stored = cloud.object(result.key);
     assert.ok(stored, 'artifact must be stored in the R2 bucket');
     assert.deepEqual(stored, artifact);
@@ -88,7 +88,7 @@ test('deployment records metadata in R2 and serves through the APEX PACKAGE runt
   }
 });
 
-test('a deployed Worker package API is reported, not misused for .apex artifacts', async () => {
+test('a deployed Worker package API is reported, not misused for .apx artifacts', async () => {
   const cloud = await startMockCloud({ withPackageApi: true });
   try {
     const adapter = new ApexCloudAdapter({ baseUrl: cloud.url, apiKey: 'mock-cloud-token', retries: 0 });
@@ -103,7 +103,7 @@ test('a deployed Worker package API is reported, not misused for .apex artifacts
     const result = await adapter.uploadArtifact({ appId: 'com.example.demo', packageId: 'pkg-api', buffer: artifact, metadata: { v: 1 } });
     assert.equal(result.ok, true);
     assert.equal(result.provider, 'r2');
-    assert.ok(cloud.object('packages/com.example.demo/pkg-api.apex').equals(artifact));
+    assert.ok(cloud.object('packages/com.example.demo/pkg-api.apx').equals(artifact));
     // The Worker host is probed once, never asked to run the container.
     assert.ok(!cloud.requests().some((r) => r.method === 'POST' && r.path === '/api/v1/package/artifacts'));
   } finally {
@@ -161,7 +161,7 @@ test('the adapter creates the artifact bucket when it does not exist yet', async
     assert.equal(caps.bucket?.id, 'bkt_apex-artifacts');
     const upload = await adapter.uploadArtifact({ appId: 'a.b', packageId: 'p', buffer: Buffer.from('x'), metadata: {} });
     assert.equal(upload.ok, true);
-    assert.ok(cloud.objects.get('bkt_apex-artifacts/packages/a.b/p.apex'), 'written to the created bucket');
+    assert.ok(cloud.objects.get('bkt_apex-artifacts/packages/a.b/p.apx'), 'written to the created bucket');
   } finally {
     await cloud.close();
   }

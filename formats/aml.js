@@ -1,7 +1,7 @@
 /**
  * formats/aml.js — AML (APEX Manifest Language / APEX Markup Language).
  *
- * AML is a line oriented, deterministic markup format used inside .apex
+ * AML is a line oriented, deterministic markup format used inside .apx
  * packages for manifests and XML derived resources. It is *not* renamed XML:
  * it is parsed into a typed AST, validated, and re-serialised canonically, so
  * attributes are typed (string/number/boolean) and text nodes are explicit.

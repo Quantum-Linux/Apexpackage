@@ -1,6 +1,6 @@
 /**
  * detector/detectors/apex-runtime.js — projects already targeting APEX Runtime
- * (an .apex manifest plus pre-transformed APEX formats).
+ * (an .apx manifest plus pre-transformed APEX formats).
  */
 import { countByExt, findFile } from '../index.js';
 
@@ -23,9 +23,9 @@ export const APEX_RUNTIME_DETECTOR = {
       score += weight;
       evidence.push({ kind: 'extension', detail: `${apexFormats} pre-transformed APEX file(s)`, weight });
     }
-    if (countByExt(ctx, ['.apex']) > 0) {
+    if (countByExt(ctx, ['.apx']) > 0) {
       score += 20;
-      evidence.push({ kind: 'artifact', detail: 'existing .apex package', weight: 20 });
+      evidence.push({ kind: 'artifact', detail: 'existing .apx package', weight: 20 });
     }
     // Only claim this pipeline when APEX artefacts dominate the project.
     if (apexFormats === 0) score -= 20;

@@ -1,7 +1,7 @@
 # APEX Runtime integration
 
 The runtime adapter in `runtime-adapter/` is the executable reference host for
-`.apex` packages. The native APEX Runtime implements the same protocol.
+`.apx` packages. The native APEX Runtime implements the same protocol.
 
 ## Protocol
 
@@ -9,7 +9,7 @@ The runtime adapter in `runtime-adapter/` is the executable reference host for
    app id, version, package id, entry, runtime version, digest, signature
    metadata and `packageUrl`.
 2. **Fetch** — `GET /runtime/<appId>/package` (or the cloud's authorized
-   endpoint) returns the `.apex` bytes with `x-apex-package-id` and
+   endpoint) returns the `.apx` bytes with `x-apex-package-id` and
    `x-apex-package-digest`.
 3. **Verify** — integrity (per-entry SHA-256 + root) and Ed25519 signature; the
    key must be in the runtime trust store unless the host explicitly allows
@@ -88,7 +88,7 @@ console.log(app.info, app.verification);
 const out = await app.run({ args: { name: 'browser' }, grant: ['storage.read'] });
 ```
 
-`APEX.load` accepts a URL (fetched with `Accept: application/vnd.apex.package`), an
+`APEX.load` accepts a URL (fetched with `Accept: application/vnd.apx.package`), an
 `ArrayBuffer`/`Uint8Array`, or `APEX.inspect(bytes)` for structural inspection.
 Verification uses `crypto.subtle` (SHA-256 + Ed25519, with a `node:crypto`
 fallback for hosts whose WebCrypto lacks Ed25519) and runs **before** any module

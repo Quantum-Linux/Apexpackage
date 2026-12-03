@@ -3,12 +3,12 @@
 **Automatic compilation, packaging and deployment for the APEXEND ecosystem.**
 
 APEX PACKAGE takes a project ZIP, detects what it is, compiles it, transforms the
-supported formats into APEX formats, assembles a signed `.apex` application
+supported formats into APEX formats, assembles a signed `.apx` application
 package, stores it in **APEX CLOUD**, and returns a deployment endpoint that
 **APEX Runtime** can load and execute. One upload, no per-project configuration.
 
 ```text
-ZIP upload → validate → detect → manifest → compile → transform → .apex → sign
+ZIP upload → validate → detect → manifest → compile → transform → .apx → sign
            → APEX CLOUD → deployment endpoint → APEX Runtime execution
 ```
 
@@ -28,9 +28,9 @@ and in Acode/Spck style Android dev shells).
 npm install                 # installs the optional TypeScript compiler
 node scripts/make-sample-zip.js
 node bin/apex-package.js keys generate      # Ed25519 signing key (config/keys/)
-node bin/apex-package.js build examples/sample-app.zip --out /tmp/sample.apex
-node bin/apex-package.js verify /tmp/sample.apex
-node bin/apex-package.js runtime /tmp/sample.apex
+node bin/apex-package.js build examples/sample-app.zip --out /tmp/sample.apx
+node bin/apex-package.js verify /tmp/sample.apx
+node bin/apex-package.js runtime /tmp/sample.apx
 ```
 
 Start the service + developer dashboard:
@@ -82,9 +82,9 @@ the live deployment exposes today, and what it still needs.
 | Compilers | `compiler/` | JS token compiler, TypeScript, DEX→`.dev`, wasm, native |
 | Transformers | `transformer/` | XML→`.AML`, JSON→`.ajson`, CSS, HTML, assets |
 | APEX formats | `formats/` | ZIP codec, AML, AJSON, `.dev`, `.awasm`, `.alib` |
-| `.apex` container | `packager/` | writer + reader + integrity verification |
+| `.apx` container | `packager/` | writer + reader + integrity verification |
 | APEX Manifest | `manifest/` | JSON Schema contract, evaluator, strict validator, generator; spec in [`manifest/APEX-MANIFEST.md`](manifest/APEX-MANIFEST.md) |
-| APEX.js client runtime | `sdk/APEX.js` | dependency-free loader: parses, verifies and executes `.apex` in browsers/workers/Node |
+| APEX.js client runtime | `sdk/APEX.js` | dependency-free loader: parses, verifies and executes `.apx` in browsers/workers/Node |
 | APEX Accounts client | `accounts/` | login/register/introspection/JWKS verification, wired into `api/auth.js` |
 | Signing | `signing/` | Ed25519 keys, sign/verify, trust store |
 | Security | `security/` | archive guard, secrets scanner, sanitizer, network guard, tokens |
@@ -122,7 +122,7 @@ runtime. Pre-bundle those dependencies (e.g. esbuild) or vendor the source.
 | `.wasm` | `.awasm` | validated sections + container |
 | `.so` | `.alib` | ELF analysis + container |
 | `.dex` / `.apk` | `.dev` | DEX validation, class index, container |
-| everything | `.apex` | header + TOC + manifest + payload + integrity + signature |
+| everything | `.apx` | header + TOC + manifest + payload + integrity + signature |
 
 Full normative specification: [docs/FORMATS.md](docs/FORMATS.md).
 
@@ -144,6 +144,15 @@ Full normative specification: [docs/FORMATS.md](docs/FORMATS.md).
   token (or owner authentication). Artifacts are never served as static files.
 - Source protection is obfuscation, not unbreakable encryption — see
   [docs/SECURITY.md](docs/SECURITY.md), which states this plainly.
+- **Endpoint-only packages.** A `.apx` does not ship the compiled module
+  bodies. The build stores the compiled source bundle in the artifact store
+  (and mirrors it to APEX CLOUD) and the `.apx` contains only thin endpoint
+  stubs that reference that bundle by content hash, plus the frontend assets
+  and manifest. Decompiling a `.apx` therefore recovers only endpoint
+  references and the frontend — never the compiled modules or the original
+  source. The APEX Runtime resolves each stub against the stored bundle at
+  load time (locally from the co-located `source-bundle.json`, or remotely
+  from the `/runtime/<appId>/source-bundle` endpoint).
 
 ## API (summary)
 
@@ -272,7 +281,7 @@ See [.env.example](.env.example). Highlights:
 
 ```
 apex-package serve | keys generate | detect <zip> | build <zip> [--out f]
-             inspect|verify|extract|runtime <package.apex> | cloud
+             inspect|verify|extract|runtime <package.apx> | cloud
              users create <email> <pass> | apikey create <email> | formats
 ```
 
@@ -286,7 +295,7 @@ apex-package serve | keys generate | detect <zip> | build <zip> [--out f]
 - The APEX CLOUD deployment at `apex-cloud-0f5f.fly.dev` exposes
   `/api/v1/package/*`, but that is an esbuild JavaScript **Worker** host: it
   rejects anything that is not `export default { fetch(request, env) }`, so it
-  cannot execute an `.apex` container. Artifacts are therefore stored in APEX
+  cannot execute an `.apx` container. Artifacts are therefore stored in APEX
   CLOUD R2 objects (bucket resolved by id) and deployments are served by APEX
   PACKAGE's runtime route. The adapter probes and reports this instead of
   assuming, and never feeds the container to the Worker host.

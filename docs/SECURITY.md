@@ -67,7 +67,7 @@ reads them so a committed production secret is surfaced.
 
 ## Source protection — stated plainly
 
-A production `.apex` contains compiled modules, not the project: development
+A production `.apx` contains compiled modules, not the project: development
 files are gone, JavaScript is tokenised/minified and optionally base64 wrapped
 (`enc=b64`), TypeScript is type-erased, and JSON/XML are re-encoded. **This raises
 the cost of casual inspection; it does not make reverse engineering impossible.**
@@ -75,6 +75,19 @@ Anything shipped to a client can eventually be read by a determined attacker.
 Real secrets must stay server-side (environment variables, APEX CLOUD secret
 storage, or a server API the app calls with a capability), never inside the
 package. Package signing protects integrity and identity, not confidentiality.
+
+## Endpoint-only packaging
+
+A `.apx` no longer contains the compiled module bodies. The build stores the
+compiled source bundle in the artifact store (and mirrors it to APEX CLOUD) and
+the `.apx` contains only thin endpoint stubs that reference that bundle by
+content hash, plus the frontend assets and the manifest. Decompiling a `.apx`
+therefore recovers only endpoint references and the frontend — never the
+compiled modules or the original source. The APEX Runtime resolves each stub
+against the stored bundle at load time. This raises the cost of reverse
+engineering further; it does not make it impossible, and it is not encryption —
+the bundle is stored and served as data, and a determined attacker with access
+to the bundle could still read it.
 
 ## Runtime sandbox
 

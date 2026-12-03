@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://apexend.dev/schemas/apex-manifest-v1.json",
   "title": "APEX Manifest v1",
-  "description": "Normalised APEX Manifest contract, as produced by normalizeManifest() and embedded in every .apex package. Authored as apex.manifest.json, apex.manifest.aml or apex.manifest.xml.",
+  "description": "Normalised APEX Manifest contract, as produced by normalizeManifest() and embedded in every .apx package. Authored as apex.manifest.json, apex.manifest.aml or apex.manifest.xml.",
   "type": "object",
   "required": ["name", "id", "version", "entry", "runtime"],
   "additionalProperties": true,
