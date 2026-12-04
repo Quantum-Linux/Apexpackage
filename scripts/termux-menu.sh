@@ -59,6 +59,59 @@ ensure_apex() {
   return 0
 }
 
+# Strip surrounding quotes and tilde from a typed path.
+clean_path() {
+  local v="$1"
+  v="${v#\~}"; [ "$v" != "$1" ] && v="$HOME$v"
+  v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
+  printf '%s' "$v"
+}
+
+# Prompt for an existing regular file into IN_FILE. Lists the cwd on failure.
+pick_input() {
+  local label="${1:-Input file}"
+  read -rp "$label: " IN_FILE
+  IN_FILE="$(clean_path "$IN_FILE")"
+  if [ -z "$IN_FILE" ]; then
+    echo -e "${RED}No input given.${RESET}"; return 1
+  fi
+  if [ -d "$IN_FILE" ]; then
+    echo -e "${YELLOW}$IN_FILE is a directory.${RESET} Use \"Encrypt a directory\" (option 3) instead."
+    return 1
+  fi
+  if [ ! -f "$IN_FILE" ]; then
+    echo -e "${RED}File not found: $IN_FILE${RESET}"
+    echo -e "${DIM}Current directory: $(pwd)${RESET}"
+    echo -e "${DIM}Files here:${RESET}"
+    ls -1Ap 2>/dev/null | grep -v '/$' | head -20 || true
+    echo -e "${DIM}Tip: enter an absolute path or cd to the file's folder first.${RESET}"
+    return 1
+  fi
+  return 0
+}
+
+# Prompt for an output path into OUT_FILE, defaulting to $1.
+pick_output() {
+  local def="$1"
+  read -rp "Output file [${def}]: " OUT_FILE
+  OUT_FILE="$(clean_path "$OUT_FILE")"
+  [ -z "$OUT_FILE" ] && OUT_FILE="$def"
+  if [ "$OUT_FILE" = "$IN_FILE" ]; then
+    OUT_FILE="${IN_FILE}.enc"
+    echo -e "${YELLOW}Output cannot overwrite the input; using $OUT_FILE${RESET}"
+  fi
+  mkdir -p "$(dirname "$OUT_FILE")" 2>/dev/null || true
+}
+
+# Read a non-empty passphrase into PASS.
+pick_passphrase() {
+  read -rsp "Passphrase: " PASS; echo
+  if [ -z "$PASS" ]; then
+    echo -e "${RED}Passphrase cannot be empty.${RESET}"; return 1
+  fi
+  return 0
+}
+
 # ---------- API settings ----------
 menu_api_settings() {
   banner
@@ -161,36 +214,74 @@ menu_encrypt() {
   read -rp "$(echo -e "${CYAN}Choice: ${RESET}")" c
   case "$c" in
     1)
-      read -rp "Input file: " src; read -rp "Output file: " dst; read -rsp "Passphrase: " pass; echo
-      encrypt_file "$src" "$dst" "$pass" && echo -e "${GREEN}encrypted -> $dst${RESET}" || echo -e "${RED}failed${RESET}"
+      if pick_input "Input file" && pick_passphrase; then
+        pick_output "${IN_FILE}.enc"
+        encrypt_file "$IN_FILE" "$OUT_FILE" "$PASS" && echo -e "${GREEN}encrypted -> $OUT_FILE${RESET}" || echo -e "${RED}failed${RESET}"
+      fi
       pause ;;
     2)
-      read -rp "Input file: " src; read -rp "Output file: " dst; read -rsp "Passphrase: " pass; echo
-      decrypt_file "$src" "$dst" "$pass" && echo -e "${GREEN}decrypted -> $dst${RESET}" || echo -e "${RED}failed${RESET}"
+      if pick_input "Encrypted file" && pick_passphrase; then
+        case "$IN_FILE" in
+          *.enc) pick_output "${IN_FILE%.enc}" ;;
+          *) pick_output "${IN_FILE}.dec" ;;
+        esac
+        decrypt_file "$IN_FILE" "$OUT_FILE" "$PASS" && echo -e "${GREEN}decrypted -> $OUT_FILE${RESET}" || echo -e "${RED}failed${RESET}"
+      fi
       pause ;;
     3)
-      read -rp "Directory: " d; read -rp "Output archive: " dst; read -rsp "Passphrase: " pass; echo
-      tmp="$(mktemp).tar.gz"; tar -czf "$tmp" -C "$(dirname "$d")" "$(basename "$d")"
-      encrypt_file "$tmp" "$dst" "$pass"; rm -f "$tmp"
-      echo -e "${GREEN}encrypted archive -> $dst${RESET}"; pause ;;
+      read -rp "Directory: " d; d="$(clean_path "$d")"
+      if [ ! -d "$d" ]; then
+        echo -e "${RED}Directory not found: ${d:-<empty>}${RESET}"; echo -e "${DIM}cwd: $(pwd)${RESET}"
+        pause; menu_encrypt; return
+      fi
+      if pick_passphrase; then
+        read -rp "Output archive [${d%/}.tar.gz.enc]: " dst; dst="$(clean_path "$dst")"; [ -z "$dst" ] && dst="${d%/}.tar.gz.enc"
+        tmp="$(mktemp).tar.gz"; tar -czf "$tmp" -C "$(dirname "$d")" "$(basename "$d")"
+        encrypt_file "$tmp" "$dst" "$PASS"; rm -f "$tmp"
+        echo -e "${GREEN}encrypted archive -> $dst${RESET}"
+      fi
+      pause ;;
     4)
-      read -rp "Encrypted archive: " src; read -rp "Output directory: " d; read -rsp "Passphrase: " pass; echo
-      tmp="$(mktemp).tar.gz"; decrypt_file "$src" "$tmp" "$pass" && mkdir -p "$d" && tar -xzf "$tmp" -C "$d" && echo -e "${GREEN}extracted -> $d${RESET}"; rm -f "$tmp"; pause ;;
+      if pick_input "Encrypted archive" && pick_passphrase; then
+        read -rp "Output directory [${IN_FILE}.dir]: " d; d="$(clean_path "$d")"; [ -z "$d" ] && d="${IN_FILE}.dir"
+        tmp="$(mktemp).tar.gz"
+        if decrypt_file "$IN_FILE" "$tmp" "$PASS"; then
+          mkdir -p "$d" && tar -xzf "$tmp" -C "$d" && echo -e "${GREEN}extracted -> $d${RESET}" || echo -e "${RED}extract failed${RESET}"
+        else
+          echo -e "${RED}decrypt failed${RESET}"
+        fi
+        rm -f "$tmp"
+      fi
+      pause ;;
     5)
-      read -rp "File: " f; sha256sum "$f" 2>/dev/null || node -e 'const c=require("crypto"),fs=require("fs");console.log(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"),process.argv[1])' "$f"; pause ;;
+      if pick_input "File to hash"; then
+        sha256sum "$IN_FILE" 2>/dev/null || node -e 'const c=require("crypto"),fs=require("fs");console.log(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"),process.argv[1])' "$IN_FILE"
+      fi
+      pause ;;
     6)
       node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))'; pause ;;
     7)
-      read -rp "Input file: " src; read -rp "Output file: " dst
-      base64 "$src" > "$dst" 2>/dev/null || node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(fs.readFileSync(process.argv[1])).toString("base64"))' "$src" "$dst"
-      echo -e "${GREEN}encoded -> $dst${RESET}"; pause ;;
+      if pick_input "Input file"; then
+        pick_output "${IN_FILE}.b64"
+        base64 "$IN_FILE" > "$OUT_FILE" 2>/dev/null || node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(fs.readFileSync(process.argv[1])).toString("base64"))' "$IN_FILE" "$OUT_FILE"
+        echo -e "${GREEN}encoded -> $OUT_FILE${RESET}"
+      fi
+      pause ;;
     8)
-      read -rp "Input file: " src; read -rp "Output file: " dst
-      base64 -d "$src" > "$dst" 2>/dev/null || node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(fs.readFileSync(process.argv[1],"utf8"),"base64"))' "$src" "$dst"
-      echo -e "${GREEN}decoded -> $dst${RESET}"; pause ;;
+      if pick_input "Input file"; then
+        case "$IN_FILE" in
+          *.b64) pick_output "${IN_FILE%.b64}" ;;
+          *) pick_output "${IN_FILE}.bin" ;;
+        esac
+        base64 -d "$IN_FILE" > "$OUT_FILE" 2>/dev/null || node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(fs.readFileSync(process.argv[1],"utf8"),"base64"))' "$IN_FILE" "$OUT_FILE"
+        echo -e "${GREEN}decoded -> $OUT_FILE${RESET}"
+      fi
+      pause ;;
     9)
-      read -rp "Input .apx: " src; read -rp "Output .apx.enc: " dst; read -rsp "Passphrase: " pass; echo
-      encrypt_file "$src" "$dst" "$pass" && echo -e "${GREEN}wrapped -> $dst${RESET}" || echo -e "${RED}failed${RESET}"
+      if pick_input "Input .apx" && pick_passphrase; then
+        pick_output "${IN_FILE}.enc"
+        encrypt_file "$IN_FILE" "$OUT_FILE" "$PASS" && echo -e "${GREEN}wrapped -> $OUT_FILE${RESET}" || echo -e "${RED}failed${RESET}"
+      fi
       pause ;;
     0) return ;;
     *) echo -e "${RED}invalid${RESET}"; pause ;;
