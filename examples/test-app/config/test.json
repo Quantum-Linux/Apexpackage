@@ -1,0 +1,6 @@
+{
+  "name": "apex-test-app",
+  "version": "1.0.0",
+  "description": "Smoke test for the APEX PACKAGE build + runtime pipeline",
+  "features": ["detection", "compilation", "packaging", "signing", "runtime"]
+}

@@ -46,6 +46,18 @@ node bin/apex-package.js verify /tmp/sample.apx
 node bin/apex-package.js runtime /tmp/sample.apx
 ```
 
+Or run the prebuilt self-test package:
+
+```bash
+node bin/apex-package.js verify test.apx
+node bin/apex-package.js runtime test.apx
+```
+
+`test.apx` is a small diagnostic app that returns a report with `"ok": true` only if module
+linking, JSON config, resource packaging and the runtime sandbox all work.
+Source lives in [`examples/test-app/`](examples/test-app/); rebuild it with
+`node scripts/make-test-app.js`.
+
 Full setup guide (local, Docker, Termux, environment, troubleshooting):
 [docs/SETUP.md](docs/SETUP.md).
 

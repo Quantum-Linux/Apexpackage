@@ -8,6 +8,7 @@ artifacts/
 dist/
 *.tar.gz
 *.apx
+!test.apx
 *.zip
 !examples/*.zip
 .DS_Store

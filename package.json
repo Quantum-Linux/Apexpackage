@@ -20,6 +20,7 @@
     "test:verbose": "node --test --test-concurrency=1 --test-reporter=spec tests/*.test.js",
     "keys": "node bin/apex-package.js keys generate",
     "sample": "node scripts/make-sample-zip.js",
+    "test-app": "node scripts/make-test-app.js",
     "e2e": "node scripts/e2e-demo.js"
   },
   "optionalDependencies": {

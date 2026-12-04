@@ -1,0 +1,13 @@
+/* Minified into resources/styles/test.css during the build. */
+:root {
+  --apex-test-pass: #7ee787;
+  --apex-test-fail: #ff7b72;
+}
+
+.apex-test-pass {
+  color: var(--apex-test-pass);
+}
+
+.apex-test-fail {
+  color: var(--apex-test-fail);
+}

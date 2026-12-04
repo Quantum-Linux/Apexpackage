@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Converted to assets/test.AML during the build and listed as a resource. -->
+<test name="apex-test-app" version="1.0.0">
+  <case name="module-linking" expected="pass" />
+  <case name="json-config" expected="pass" />
+  <case name="resources" expected="pass" />
+  <case name="runtime-api" expected="pass" />
+</test>

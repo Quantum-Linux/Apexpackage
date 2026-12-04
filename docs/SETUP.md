@@ -105,6 +105,17 @@ node bin/apex-package.js verify /tmp/sample.apx
 node bin/apex-package.js runtime /tmp/sample.apx
 ```
 
+Or use the prebuilt self-test package:
+
+```bash
+node bin/apex-package.js verify test.apx
+node bin/apex-package.js runtime test.apx
+```
+
+`test.apx` prints `"ok": true` with four passing checks when module linking,
+JSON config, resources and the runtime sandbox all work. Its source is in
+`examples/test-app/`; rebuild it with `node scripts/make-test-app.js`.
+
 Run the test suite:
 
 ```bash

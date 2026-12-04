@@ -335,8 +335,14 @@ function extractCommand(file, dir) {
 async function runtimeCommand(file) {
   if (!file) throw new Error('Usage: apex-package runtime <package.apx>');
   const resolvedFile = path.resolve(file);
-  const bundlePath = path.join(path.dirname(resolvedFile), 'source-bundle.json');
-  const sourceBundle = fs.existsSync(bundlePath) ? fs.readFileSync(bundlePath) : undefined;
+  const dir = path.dirname(resolvedFile);
+  const base = path.basename(resolvedFile).replace(/\.apx$/i, '');
+  const candidates = [
+    path.join(dir, `${base}.source-bundle.json`),
+    path.join(dir, 'source-bundle.json'),
+  ];
+  const bundlePath = candidates.find((p) => fs.existsSync(p));
+  const sourceBundle = bundlePath ? fs.readFileSync(bundlePath) : undefined;
   const app = await loadApexApp({ buffer: fs.readFileSync(resolvedFile), trustedKeys: collectTrustedKeys(), sourceBundle });
   const run = executeApexApp(app, { grant: [...(app.manifest.capabilities ?? []), 'network.fetch'] });
   console.log(

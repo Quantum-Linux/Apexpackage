@@ -1,0 +1,37 @@
+{
+  "name": "APEX Test App",
+  "id": "com.apexend.test",
+  "version": "1.0.0",
+  "entry": "src/main.js",
+  "runtime": {
+    "version": "1.0.0",
+    "engine": "apex-runtime"
+  },
+  "capabilities": [],
+  "dependencies": [],
+  "build": {
+    "targets": ["web", "apex"],
+    "minify": true,
+    "obfuscate": false,
+    "stripDebug": true
+  },
+  "resources": [
+    { "path": "assets/test.xml", "type": "markup" },
+    { "path": "styles/test.css", "type": "stylesheet" }
+  ],
+  "permissions": {
+    "capabilities": [],
+    "filesystem": [],
+    "network": []
+  },
+  "deployment": {
+    "provider": "apex-cloud",
+    "access": "private",
+    "autoDeploy": false
+  },
+  "security": {
+    "signing": true,
+    "requireSignature": true,
+    "obfuscateSymbols": false
+  }
+}
