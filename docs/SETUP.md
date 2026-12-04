@@ -3,6 +3,20 @@
 This guide covers installing and running APEX PACKAGE on a developer machine,
 in Docker, and on Termux (Android). It assumes Node.js ≥ 20.
 
+## Fast path (one command)
+
+```bash
+git clone https://github.com/Quantum-Linux/Apexpackage.git
+cd Apexpackage
+bash setup.sh --serve
+```
+
+`setup.sh` performs sections 2–5 below (dependencies, `.env`, signing key, data
+directories) and starts the dashboard with `--serve`. It is idempotent. Without
+bash (e.g. Windows), run `npm install` then `node bin/apex-package.js setup`.
+
+Skip to section 6 (first build). The manual sections remain for custom setups.
+
 ## 1. Prerequisites
 
 - Node.js ≥ 20 (`node --version`).

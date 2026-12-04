@@ -12,6 +12,7 @@
     "apex-package": "./bin/apex-package.js"
   },
   "scripts": {
+    "setup": "node bin/apex-package.js setup",
     "start": "node bin/apex-package.js serve",
     "dev": "node --watch bin/apex-package.js serve",
     "cli": "node bin/apex-package.js",

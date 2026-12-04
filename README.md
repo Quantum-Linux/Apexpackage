@@ -21,28 +21,33 @@ toolchain output is missing.
 
 ## Quick start
 
-Requirements: Node.js ≥ 20 (no native modules; runs on Linux, macOS, Windows,
-and in Acode/Spck style Android dev shells).
-
-Full setup guide (local, Docker, Termux, environment, troubleshooting):
-[docs/SETUP.md](docs/SETUP.md).
+**One command** (Linux, macOS, Termux):
 
 ```bash
-npm install                 # installs the optional TypeScript compiler
+git clone https://github.com/Quantum-Linux/Apexpackage.git
+cd Apexpackage
+bash setup.sh --serve       # install, configure, sign, and start
+# dashboard: http://localhost:8787/
+```
+
+`setup.sh` checks Node ≥ 20, installs dependencies, creates `.env`, generates
+the Ed25519 signing key, creates the data directories, and (with `--serve`)
+starts the dashboard. It is idempotent — safe to run again any time. Omit
+`--serve` to only prepare the project.
+
+Cross-platform (Windows, or no bash): `npm install && node bin/apex-package.js setup`.
+
+Confirm the build pipeline with a sample:
+
+```bash
 node scripts/make-sample-zip.js
-node bin/apex-package.js keys generate      # Ed25519 signing key (config/keys/)
 node bin/apex-package.js build examples/sample-app.zip --out /tmp/sample.apx
 node bin/apex-package.js verify /tmp/sample.apx
 node bin/apex-package.js runtime /tmp/sample.apx
 ```
 
-Start the service + developer dashboard:
-
-```bash
-cp .env.example .env        # then edit
-node bin/apex-package.js serve
-# dashboard: http://localhost:8787/
-```
+Full setup guide (local, Docker, Termux, environment, troubleshooting):
+[docs/SETUP.md](docs/SETUP.md).
 
 Create an account in the dashboard (or `node bin/apex-package.js users create you@example.com 'password123'`),
 upload a ZIP, and watch the build run. The dashboard polls the real API: build

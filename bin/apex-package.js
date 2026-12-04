@@ -44,6 +44,7 @@ const HELP = `APEX PACKAGE — automatic compilation, packaging and deployment
 Usage: apex-package <command> [options]
 
   serve                          start API + developer dashboard
+  setup [--serve]                one-command setup: .env, signing key, data dirs
   keys generate [--force]        generate the Ed25519 signing key
   detect <project.zip>           analyse a project (no build)
   build <project.zip> [--out f]  build a .apx package locally
@@ -70,6 +71,8 @@ async function main() {
     case 'serve':
       await serve();
       return;
+    case 'setup':
+      return setupCommand(args);
     case 'keys':
       return generateKeys();
     case 'detect':
@@ -99,6 +102,56 @@ async function main() {
       console.log(HELP);
       process.exitCode = 1;
   }
+}
+
+async function setupCommand(argv) {
+  for (const dir of [config.server.dataDir, config.server.artifactDir, config.server.workDir]) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  console.log('APEX PACKAGE setup');
+  console.log(`  data dir     : ${config.server.dataDir}`);
+  console.log(`  artifacts    : ${config.server.artifactDir}`);
+  console.log(`  work dir     : ${config.server.workDir}`);
+
+  const envPath = path.join(config.root, '.env');
+  if (!fs.existsSync(envPath)) {
+    const example = path.join(config.root, '.env.example');
+    if (fs.existsSync(example)) {
+      fs.copyFileSync(example, envPath);
+      console.log('  .env         : created from .env.example');
+    } else {
+      console.log('  .env         : missing (.env.example not found)');
+    }
+  } else {
+    console.log('  .env         : already present');
+  }
+
+  if (config.signing.privateKeyPem) {
+    console.log('  signing key  : from APEX_SIGNING_KEY');
+  } else {
+    const keyPath = path.join(config.signing.keysDir, 'signing-key.pem');
+    if (fs.existsSync(keyPath)) {
+      console.log('  signing key  : already present');
+    } else {
+      try {
+        const result = generateSigningKey(config.signing.keysDir);
+        console.log(`  signing key  : created (${result.keyId})`);
+      } catch (err) {
+        console.log(`  signing key  : could not create (${(err && err.message) || err})`);
+      }
+    }
+  }
+
+  sayNext();
+  if (argv.includes('--serve')) return serve();
+  return undefined;
+}
+
+function sayNext() {
+  console.log('');
+  console.log('Next:');
+  console.log(`  node bin/apex-package.js serve    # dashboard on http://localhost:${config.server.port}/`);
+  console.log('  node bin/apex-package.js --help');
 }
 
 async function serve() {

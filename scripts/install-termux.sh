@@ -75,8 +75,10 @@ if ! echo ":$PATH:" | grep -q ":$PREFIX/bin:"; then
   echo "[apex] Or run the menu directly:  bash \"$INSTALL_DIR/scripts/termux-menu.sh\""
 fi
 
-# --- Data directories ---------------------------------------------------------
+# --- Data directories + configuration ----------------------------------------
 mkdir -p "$INSTALL_DIR/data" "$INSTALL_DIR/artifacts" "$INSTALL_DIR/var/builds"
+echo "[apex] Preparing .env, signing key and data directories..."
+node "$INSTALL_DIR/bin/apex-package.js" setup || true
 echo "[apex] Data directory: $INSTALL_DIR/data"
 
 # --- Optional: storage permission hint (Android) ------------------------------
