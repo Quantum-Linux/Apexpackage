@@ -47,7 +47,8 @@ Usage: apex-package <command> [options]
   setup [--serve]                one-command setup: .env, signing key, data dirs
   keys generate [--force]        generate the Ed25519 signing key
   detect <project.zip>           analyse a project (no build)
-  build <project.zip> [--out f]  build a .apx package locally
+  build <project.zip> [--out f] [--download dir]  build and sign a .apx
+  sign <project.zip> [--out f] [--download dir]   alias for build (signs, optional copy)
   inspect <package.apx>         show package structure
   verify <package.apx>          verify integrity + signature
   extract <package.apx> <dir>   extract a package
@@ -79,6 +80,8 @@ async function main() {
       return detectCommand(args[0]);
     case 'build':
       return buildCommand(args);
+    case 'sign':
+      return buildCommand(args, { sign: true });
     case 'inspect':
       return inspectCommand(args[0]);
     case 'verify':
@@ -241,12 +244,34 @@ function detectCommand(zipPath) {
   );
 }
 
-async function buildCommand(argv) {
-  const zipPath = argv.find((a) => !a.startsWith('--'));
-  const outIndex = argv.indexOf('--out');
-  const output = outIndex !== -1 ? argv[outIndex + 1] : null;
+/**
+ * Parse `build`/`sign` arguments without mistaking an option value for the ZIP.
+ * @param {string[]} argv
+ */
+function parseBuildArgs(argv) {
+  const positional = [];
+  let output = null;
+  let download = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--out') { output = argv[i + 1] ?? null; i += 1; continue; }
+    if (arg === '--download') { download = argv[i + 1] ?? null; i += 1; continue; }
+    if (arg.startsWith('--')) continue;
+    positional.push(arg);
+  }
+  return { zipPath: positional[0] ?? null, output, download };
+}
+
+async function buildCommand(argv, options = {}) {
+  const { zipPath, output, download } = parseBuildArgs(argv);
+  const verb = options.sign ? 'sign' : 'build';
   if (!zipPath) {
-    console.error('Usage: apex-package build <project.zip> [--out package.apx]');
+    console.error(`Usage: apex-package ${verb} <project.zip> [--out package.apx] [--download dir]`);
+    process.exitCode = 1;
+    return;
+  }
+  if (!fs.existsSync(zipPath)) {
+    console.error(`Project ZIP not found: ${zipPath}`);
     process.exitCode = 1;
     return;
   }
@@ -260,6 +285,18 @@ async function buildCommand(argv) {
   console.log(`  signed   : ${result.signing ? `yes (${result.signing.keyId})` : 'no'}`);
   console.log(`  language : ${result.detection.language} (${result.compiler})`);
   console.log(`  entries  : ${result.entries.length}`);
+  if (download) {
+    const dir = path.resolve(download);
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, path.basename(result.artifactPath));
+    fs.copyFileSync(result.artifactPath, target);
+    console.log(`  download : ${target}`);
+    if (result.sourceBundlePath && fs.existsSync(result.sourceBundlePath)) {
+      const bundleName = path.basename(target).replace(/\.apx$/i, '.source-bundle.json');
+      fs.copyFileSync(result.sourceBundlePath, path.join(dir, bundleName));
+      console.log(`  bundle   : ${path.join(dir, bundleName)}`);
+    }
+  }
 }
 
 function inspectCommand(file) {

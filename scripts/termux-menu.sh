@@ -331,15 +331,73 @@ menu_ls() {
   pause
 }
 
-# ---------- build ----------
+# Best-effort Downloads folder (Termux shared storage or a normal Linux home).
+find_download_dir() {
+  for d in "$HOME/storage/downloads" "/sdcard/Download" "/sdcard/downloads" "$HOME/Download" "$HOME/Downloads"; do
+    [ -d "$d" ] && { printf '%s' "$d"; return 0; }
+  done
+  return 1
+}
+
+# ---------- sign & package ----------
 menu_build() {
   banner
-  echo -e "${YELLOW}${BOLD} Build package${RESET}"
+  echo -e "${YELLOW}${BOLD} Sign & package (.apx)${RESET}"
   echo
-  read -rp "Project ZIP path: " zip
-  read -rp "Output .apx (blank = default): " out
+  echo -e "${DIM}Bundles, compiles, signs and verifies a project into a .apx, then offers to copy it to Downloads.${RESET}"
+  echo
   ensure_apex || { pause; return; }
-  if [ -n "$out" ]; then run_apex build "$zip" --out "$out"; else run_apex build "$zip"; fi
+  pick_input "Project ZIP" || { pause; return; }
+  zip="$IN_FILE"
+
+  base="$(basename "$zip")"; base="${base%.zip}"
+  read -rp "Output .apx [${base}.apx]: " out
+  out="$(clean_path "$out")"
+  [ -z "$out" ] && out="${base}.apx"
+  case "$out" in *.apx) ;; *) out="${out}.apx" ;; esac
+  if [ "$out" = "$zip" ]; then out="${base}.apx"; fi
+  mkdir -p "$(dirname "$out")" 2>/dev/null || true
+
+  echo
+  if ! run_apex build "$zip" --out "$out"; then
+    echo -e "${RED}Build failed. See the log above.${RESET}"
+    pause; return
+  fi
+
+  # Give the sidecar bundle a package-specific name so the pair is portable.
+  side_src="$(dirname "$out")/source-bundle.json"
+  side="${out%.apx}.source-bundle.json"
+  [ -f "$side_src" ] && cp -f "$side_src" "$side" 2>/dev/null || true
+
+  echo
+  echo -e "${CYAN}Verifying signature...${RESET}"
+  run_apex verify "$out" || true
+
+  echo
+  read -rp "$(echo -e "${CYAN}Copy the .apx to Downloads? [y/N]: ${RESET}")" ans
+  case "$ans" in
+    y|Y|yes|YES)
+      dl="$(find_download_dir || true)"
+      if [ -z "$dl" ]; then
+        read -rp "Download directory: " dl
+        dl="$(clean_path "$dl")"
+      fi
+      if [ -n "$dl" ]; then
+        mkdir -p "$dl" 2>/dev/null || true
+        if cp -f "$out" "$dl/" 2>/dev/null; then
+          echo -e "${GREEN}downloaded -> $dl/$(basename "$out")${RESET}"
+          [ -f "$side" ] && cp -f "$side" "$dl/" 2>/dev/null && echo -e "${DIM}source bundle -> $dl/$(basename "$side")${RESET}"
+        else
+          echo -e "${RED}Could not copy to $dl${RESET}"
+          echo -e "${DIM}Run 'termux-setup-storage' once, or choose a path you can write.${RESET}"
+        fi
+      else
+        echo -e "${YELLOW}No download directory chosen.${RESET}"
+      fi
+      ;;
+  esac
+  echo
+  echo -e "${DIM}Package: $out${RESET}"
   pause
 }
 
@@ -435,7 +493,7 @@ while true; do
   echo -e " ${GREEN}2${RESET})  Encrypt / Decrypt"
   echo -e " ${GREEN}3${RESET})  Login / Sign-up"
   echo -e " ${GREEN}4${RESET})  ls (projects in user dir)"
-  echo -e " ${GREEN}5${RESET})  Build package"
+  echo -e " ${GREEN}5${RESET})  Sign & package (.apx)"
   echo -e " ${GREEN}6${RESET})  Detect project"
   echo -e " ${GREEN}7${RESET})  Inspect package"
   echo -e " ${GREEN}8${RESET})  Verify package"

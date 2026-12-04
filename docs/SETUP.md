@@ -159,6 +159,7 @@ Then:
 apex-package serve            # start dashboard + API (default port 8787)
 apex-package --help           # CLI help
 apex-package keys generate    # generate a signing key
+apex-package sign app.zip --download ~/storage/downloads   # sign + download .apx
 apex-menu                     # colourful interactive menu
 ```
 
@@ -178,7 +179,7 @@ Secrets live in `$HOME/apex-package/.env` (or set `APEX_INSTALL_DIR`).
 2. Encrypt / Decrypt (AES-256 files, archives, .apx wrapping, hashing, base64)
 3. Login / Sign-up (create users, issue API keys, cloud auth probe)
 4. ls (projects in the user directory)
-5. Build package
+5. Sign & package (.apx) — build, sign, verify, copy to Downloads
 6. Detect project
 7. Inspect package
 8. Verify package

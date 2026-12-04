@@ -46,6 +46,16 @@ node bin/apex-package.js verify /tmp/sample.apx
 node bin/apex-package.js runtime /tmp/sample.apx
 ```
 
+Sign a project into a `.apx` and copy it straight to your Downloads folder:
+
+```bash
+node bin/apex-package.js sign examples/test-app.zip --out test.apx --download ~/Downloads
+```
+
+`sign` is `build` plus a copy step: it compiles, packages, signs and verifies,
+then writes the package (and its source bundle) to the given directory. The
+dashboard's **Download .apx** button does the same for hosted builds.
+
 Or run the prebuilt self-test package:
 
 ```bash
@@ -300,7 +310,8 @@ See [.env.example](.env.example). Highlights:
 ## CLI
 
 ```
-apex-package serve | keys generate | detect <zip> | build <zip> [--out f]
+apex-package serve | keys generate | detect <zip>
+             build|sign <zip> [--out f] [--download dir]
              inspect|verify|extract|runtime <package.apx> | cloud
              users create <email> <pass> | apikey create <email> | formats
 ```
