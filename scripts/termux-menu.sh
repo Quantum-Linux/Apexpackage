@@ -59,9 +59,10 @@ ensure_apex() {
   return 0
 }
 
-# Strip surrounding quotes and tilde from a typed path.
+# Strip surrounding whitespace and quotes, and expand a leading tilde.
 clean_path() {
   local v="$1"
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
   v="${v#\~}"; [ "$v" != "$1" ] && v="$HOME$v"
   v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
   printf '%s' "$v"
@@ -76,7 +77,7 @@ pick_input() {
     echo -e "${RED}No input given.${RESET}"; return 1
   fi
   if [ -d "$IN_FILE" ]; then
-    echo -e "${YELLOW}$IN_FILE is a directory.${RESET} Use \"Encrypt a directory\" (option 3) instead."
+    echo -e "${YELLOW}$IN_FILE is a directory, not a file.${RESET}"
     return 1
   fi
   if [ ! -f "$IN_FILE" ]; then
@@ -150,7 +151,10 @@ menu_api_settings() {
       echo "Providers: apex | cloudflare | custom | local | auto"; read -rp "APEX_STORAGE_PROVIDER: " p; set_env APEX_STORAGE_PROVIDER "$p"
       echo -e "${GREEN}saved${RESET}"; pause ;;
     6) read -rp "APEX_JWT_SECRET: " v; set_env APEX_JWT_SECRET "$v"; echo -e "${GREEN}saved${RESET}"; pause ;;
-    7)       read -rp "APEX_PORT (default 8787): " p; read -rp "APEX_HOST (default 127.0.0.1): " h; set_env APEX_PORT "${p:-8787}"; set_env APEX_HOST "${h:-127.0.0.1}"; echo -e "${GREEN}saved${RESET}"; pause ;;
+    7)
+      read -rp "APEX_PORT (empty keeps current value): " p; [ -n "$p" ] && set_env APEX_PORT "$p"
+      read -rp "APEX_HOST (empty keeps current value): " h; [ -n "$h" ] && set_env APEX_HOST "$h"
+      echo -e "${GREEN}saved${RESET}"; pause ;;
     8) "${EDITOR:-nano}" "$ENV_FILE" 2>/dev/null || "${EDITOR:-vi}" "$ENV_FILE" ;;
     0) return ;;
     *) echo -e "${RED}invalid${RESET}"; pause ;;
@@ -308,7 +312,7 @@ menu_auth() {
       read -rp "Email: " email; read -rp "Key name (optional): " name
       ensure_apex && run_apex apikey create "$email" ${name:+$name}; pause ;;
     3)
-      echo "Start the server (option 14) then open the dashboard."; pause ;;
+      echo "Start the server (option 13) then open the dashboard."; pause ;;
     4)
       ensure_apex && run_apex cloud; pause ;;
     0) return ;;
@@ -354,24 +358,41 @@ menu_build() {
   read -rp "Output .apx [${base}.apx]: " out
   out="$(clean_path "$out")"
   [ -z "$out" ] && out="${base}.apx"
+  case "$out" in */) out="${out}${base}.apx" ;; esac
+  if [ -d "$out" ]; then out="${out%/}/${base}.apx"; fi
   case "$out" in *.apx) ;; *) out="${out}.apx" ;; esac
   if [ "$out" = "$zip" ]; then out="${base}.apx"; fi
-  mkdir -p "$(dirname "$out")" 2>/dev/null || true
 
+  # Build in a private temp dir so an old source-bundle.json in the output
+  # folder can never be picked up as this package's bundle.
+  work="$(mktemp -d)"
+  tmp_out="$work/${base}.apx"
   echo
-  if ! run_apex build "$zip" --out "$out"; then
+  if ! run_apex build "$zip" --out "$tmp_out"; then
     echo -e "${RED}Build failed. See the log above.${RESET}"
+    rm -rf "$work"
+    pause; return
+  fi
+  mkdir -p "$(dirname "$out")" 2>/dev/null || true
+  if ! cp -f "$tmp_out" "$out"; then
+    echo -e "${RED}Could not write $out${RESET}"
+    rm -rf "$work"
     pause; return
   fi
 
   # Give the sidecar bundle a package-specific name so the pair is portable.
-  side_src="$(dirname "$out")/source-bundle.json"
   side="${out%.apx}.source-bundle.json"
-  [ -f "$side_src" ] && cp -f "$side_src" "$side" 2>/dev/null || true
+  if [ -f "$work/source-bundle.json" ]; then
+    cp -f "$work/source-bundle.json" "$side" 2>/dev/null || true
+  fi
+  rm -rf "$work"
 
   echo
   echo -e "${CYAN}Verifying signature...${RESET}"
-  run_apex verify "$out" || true
+  if ! run_apex verify "$out"; then
+    echo -e "${RED}Verification failed. The package was not copied to Downloads.${RESET}"
+    pause; return
+  fi
 
   echo
   read -rp "$(echo -e "${CYAN}Copy the .apx to Downloads? [y/N]: ${RESET}")" ans
@@ -379,6 +400,34 @@ menu_build() {
     y|Y|yes|YES)
       dl="$(find_download_dir || true)"
       if [ -z "$dl" ]; then
+        echo -e "${YELLOW}No Downloads folder found.${RESET}"
+        if command -v termux-setup-storage >/dev/null 2>&1; then
+          echo -e "${DIM}Run 'termux-setup-storage' once so Termux can use shared storage (Downloads).${RESET}"
+          read -rp "$(echo -e "${CYAN}Run termux-setup-storage now? [Y/n]: ${RESET}")" setup
+          case "$setup" in
+            n|N|no|NO) ;;
+            *)
+              termux-setup-storage || true
+              # Android shows a permission dialog; wait for the folder to appear.
+              for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+                dl="$(find_download_dir || true)"
+                [ -n "$dl" ] && break
+                sleep 1
+              done
+              if [ -n "$dl" ]; then
+                echo -e "${GREEN}Downloads folder ready: $dl${RESET}"
+              else
+                echo -e "${YELLOW}Still no Downloads folder.${RESET}"
+                echo -e "${DIM}Grant storage permission to Termux, then pick the option again, or type a path below.${RESET}"
+              fi
+              ;;
+          esac
+        else
+          echo -e "${DIM}On Termux, run 'termux-setup-storage' once to create ~/storage/downloads.${RESET}"
+        fi
+      fi
+      if [ -z "$dl" ]; then
+        echo -e "${DIM}Examples: ~/storage/downloads  or  $(pwd)  (Enter to skip)${RESET}"
         read -rp "Download directory: " dl
         dl="$(clean_path "$dl")"
       fi
@@ -405,36 +454,44 @@ menu_detect() {
   banner
   echo -e "${YELLOW}${BOLD} Detect project${RESET}"
   echo
-  read -rp "Project ZIP path: " zip
-  ensure_apex && run_apex detect "$zip"
+  ensure_apex || { pause; return; }
+  pick_input "Project ZIP" || { pause; return; }
+  run_apex detect "$IN_FILE"
   pause
 }
 
 menu_inspect() {
   banner; echo -e "${YELLOW}${BOLD} Inspect package${RESET}"; echo
-  read -rp "Package .apx path: " f
-  ensure_apex && run_apex inspect "$f"
+  ensure_apex || { pause; return; }
+  pick_input "Package .apx" || { pause; return; }
+  run_apex inspect "$IN_FILE"
   pause
 }
 
 menu_verify() {
   banner; echo -e "${YELLOW}${BOLD} Verify package${RESET}"; echo
-  read -rp "Package .apx path: " f
-  ensure_apex && run_apex verify "$f"
+  ensure_apex || { pause; return; }
+  pick_input "Package .apx" || { pause; return; }
+  run_apex verify "$IN_FILE"
   pause
 }
 
 menu_extract() {
   banner; echo -e "${YELLOW}${BOLD} Extract package${RESET}"; echo
-  read -rp "Package .apx path: " f; read -rp "Destination dir: " d
-  ensure_apex && run_apex extract "$f" "$d"
+  ensure_apex || { pause; return; }
+  pick_input "Package .apx" || { pause; return; }
+  f="$IN_FILE"
+  def="${f%.apx}.extracted"
+  read -rp "Destination dir [${def}]: " d; d="$(clean_path "$d")"; [ -z "$d" ] && d="$def"
+  run_apex extract "$f" "$d"
   pause
 }
 
 menu_runtime() {
   banner; echo -e "${YELLOW}${BOLD} Run package (runtime)${RESET}"; echo
-  read -rp "Package .apx path: " f
-  ensure_apex && run_apex runtime "$f"
+  ensure_apex || { pause; return; }
+  pick_input "Package .apx" || { pause; return; }
+  run_apex runtime "$IN_FILE"
   pause
 }
 
@@ -508,6 +565,7 @@ while true; do
   echo -e " ${RED}0${RESET})  Exit"
   echo
   read -rp "$(echo -e "${CYAN}${BOLD}Select option: ${RESET}")" choice
+  choice="$(printf '%s' "$choice" | tr -d '[:space:]')"
   case "$choice" in
     1) menu_api_settings ;;
     2) menu_encrypt ;;

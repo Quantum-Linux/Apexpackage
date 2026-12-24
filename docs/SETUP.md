@@ -192,13 +192,18 @@ Secrets live in `$HOME/apex-package/.env` (or set `APEX_INSTALL_DIR`).
 15. Clean temp builds
 16. About / version
 
-API settings append to `$INSTALL_DIR/.env`. Re-running the same option appends
-duplicate keys; edit the file (option 8) to de-duplicate, or remove lines
-manually. Values are stored in plaintext in `.env` (standard for local dev).
+API settings write to `$INSTALL_DIR/.env`. Saving a key replaces its old line
+(no duplicates). Leaving a port or host field empty keeps the current value.
+Values are stored in plaintext in `.env` (standard for local dev).
+
+Option 5 (Sign & package) builds, signs, verifies, then offers to copy the
+`.apx` and its source bundle to Downloads. If no Downloads folder exists, it
+offers to run `termux-setup-storage`; you can also type any writable path.
 
 ## 9. Troubleshooting
 
 - `Node.js >=20 required`: upgrade Node. On Termux use `pkg install nodejs`.
+- No Downloads folder on Termux (or copy to Downloads fails): run `termux-setup-storage` once and allow storage permission. Then `~/storage/downloads` exists and the menu finds it.
 - `apex-package` / `apex-menu` not found: run `bash scripts/install-termux.sh` from the project dir. If the bin dir is not on your PATH (common on non-Termux Linux), add it: `export PATH="$HOME/.local/bin:$PATH"` (or `$PREFIX/bin` on Termux), or run the menu directly: `bash scripts/termux-menu.sh` / `bash "$HOME/apex-package/scripts/termux-menu.sh"`.
 - Build fails with `UNSUPPORTED_DEPENDENCY`: the project imports an npm
   package or Node built-in. Bundle it first (e.g. with esbuild) or vendor the
