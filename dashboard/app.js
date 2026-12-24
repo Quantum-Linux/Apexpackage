@@ -98,6 +98,24 @@ function copy(text, label = 'Copied') {
   );
 }
 
+// Authenticated downloads: fetch with the bearer token, then save the blob.
+async function saveFromApi(event, href, filename) {
+  event.preventDefault();
+  try {
+    const response = await fetch(href, { headers: { authorization: `Bearer ${state.token}` } });
+    if (!response.ok) throw new Error(`Download failed (${response.status})`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Auth                                                                */
 /* ------------------------------------------------------------------ */
@@ -168,6 +186,32 @@ async function loadCapabilities() {
       chip.title = cloud.notes.join('\n');
     }
     $('limit-upload').textContent = caps.limits.upload;
+
+    const mcp = caps.mcp;
+    if (mcp) {
+      setBadge($('mcp-badge'), mcp.secretConfigured ? 'secret set' : 'secret not set', mcp.secretConfigured ? 'ok' : 'warn');
+      const endpoint = `${location.origin}/mcp`;
+      $('mcp-endpoint').textContent = endpoint;
+      facts($('mcp-facts'), [
+        ['endpoint', endpoint],
+        ['transport', mcp.transport],
+        ['auth', 'Authorization: Bearer <API secret or API key> · X-API-Key: <key>'],
+        ['API secret', mcp.secretConfigured ? 'configured on the server (APEX_API_SECRET)' : 'not configured — set it in apex-menu → API settings, then restart the server'],
+        ['stdio bridge', 'node bin/apex-mcp.js (for AI clients that use stdio)'],
+      ]);
+      const toolsList = $('mcp-tools');
+      toolsList.innerHTML = '';
+      for (const name of mcp.tools ?? []) {
+        const li = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = name;
+        const hint = document.createElement('span');
+        hint.textContent = 'MCP tool';
+        li.append(label, hint);
+        toolsList.appendChild(li);
+      }
+      $('mcp-tools-count').textContent = `(${(mcp.tools ?? []).length})`;
+    }
 
     const info = $('system-info');
     info.innerHTML = '';
@@ -347,6 +391,7 @@ async function loadPackage(packageId) {
       ['entries', pkg.entries?.length ?? 0],
       ['digest', pkg.digest],
       ['signed', pkg.signed ? `ed25519 · ${pkg.keyId}` : 'unsigned'],
+      ['source bundle', pkg.sourceBundleUrl ? 'available' : 'unavailable'],
       ['cloud', pkg.cloud?.provider ? `${pkg.cloud.provider}${pkg.cloud.url ? ' · stored' : ''}` : 'local only'],
       ['access', pkg.access],
       ['created', fmtTime(pkg.createdAt)],
@@ -355,23 +400,12 @@ async function loadPackage(packageId) {
     const download = /** @type {HTMLAnchorElement} */ ($('download-link'));
     download.hidden = false;
     download.href = `/api/packages/${pkg.packageId}/download`;
-    // Downloads need the bearer token, so fetch as a blob and save.
-    download.onclick = async (event) => {
-      event.preventDefault();
-      try {
-        const response = await fetch(download.href, { headers: { authorization: `Bearer ${state.token}` } });
-        if (!response.ok) throw new Error(`Download failed (${response.status})`);
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${pkg.appId}-${pkg.version}.apx`;
-        a.click();
-        URL.revokeObjectURL(url);
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
+    download.onclick = (event) => saveFromApi(event, download.href, `${pkg.appId}-${pkg.version}.apx`);
+
+    const bundleLink = /** @type {HTMLAnchorElement} */ ($('download-bundle-link'));
+    bundleLink.hidden = false;
+    bundleLink.href = `/api/packages/${pkg.packageId}/source-bundle`;
+    bundleLink.onclick = (event) => saveFromApi(event, bundleLink.href, `${pkg.appId}-${pkg.version}.source-bundle.json`);
 
     $('deploy-btn').hidden = false;
     const list = $('entries-list');
@@ -534,6 +568,40 @@ function wire() {
   });
   $('copy-log').addEventListener('click', () => copy($('build-log').textContent ?? '', 'Log copied'));
 
+  $('copy-mcp-endpoint').addEventListener('click', () => copy($('mcp-endpoint').textContent ?? '', 'MCP endpoint copied'));
+  $('copy-mcp-config').addEventListener('click', () =>
+    copy(
+      JSON.stringify(
+        {
+          mcpServers: {
+            'apex-package': {
+              command: 'node',
+              args: ['bin/apex-mcp.js'],
+              env: {
+                APEX_MCP_URL: `${location.origin}/mcp`,
+                APEX_API_SECRET: '<API secret or API key>',
+              },
+            },
+          },
+        },
+        null,
+        2
+      ),
+      'MCP client config copied'
+    )
+  );
+  $('create-key-btn').addEventListener('click', async () => {
+    try {
+      const created = await api('/api/auth/api-keys', { method: 'POST', body: { name: 'AI / MCP' } });
+      $('mcp-key-box').hidden = false;
+      $('mcp-key-value').textContent = created.key;
+      toast('API key created. Copy it now.', 'ok');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+  $('copy-mcp-key').addEventListener('click', () => copy($('mcp-key-value').textContent ?? '', 'API key copied'));
+
   const dropzone = $('dropzone');
   const fileInput = /** @type {HTMLInputElement} */ ($('file-input'));
   fileInput.addEventListener('change', () => {
@@ -563,6 +631,11 @@ function wire() {
 
 async function boot() {
   wire();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    });
+  }
   await loadCapabilities();
   if (state.token) {
     try {

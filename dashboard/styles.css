@@ -85,6 +85,7 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: 
     "upload build"
     "package build"
     "history versions"
+    "mcp mcp"
     "system system";
   align-items: start;
 }
@@ -93,10 +94,12 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .package-panel { grid-area: package; }
 .history-panel { grid-area: history; }
 .versions-panel { grid-area: versions; }
+.mcp-panel { grid-area: mcp; }
 .system-panel { grid-area: system; }
 @media (max-width: 980px) {
-  .layout { grid-template-columns: 1fr; grid-template-areas: "upload" "build" "package" "history" "versions" "system"; }
+  .layout { grid-template-columns: 1fr; grid-template-areas: "upload" "build" "package" "history" "versions" "mcp" "system"; }
 }
+.mcp-actions { margin-top: 10px; }
 
 .panel {
   background: linear-gradient(180deg, rgba(16, 23, 37, 0.92), rgba(9, 13, 22, 0.92));

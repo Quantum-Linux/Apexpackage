@@ -16,6 +16,7 @@ import { issueRuntimeToken } from '../security/auth-crypto.js';
 import { describeLimits, resolveLimits } from '../build-engine/limits.js';
 import { compilerCapabilities } from '../compiler/registry.js';
 import { CAPABILITIES, TARGETS } from '../manifest/schema.js';
+import { MCP_TOOL_NAMES } from '../mcp/tools.js';
 
 export class ApexPackageService {
   /**
@@ -330,6 +331,32 @@ export class ApexPackageService {
   }
 
   /**
+   * Owner download of the package's source bundle (the compiled modules that
+   * the endpoint stubs in the .apx resolve against).
+   * @param {string} packageId
+   * @param {string} userId
+   */
+  async downloadSourceBundle(packageId, userId) {
+    const record = this.getPackage(packageId, { userId });
+    let buffer = null;
+    if (record.sourceBundlePath && fs.existsSync(record.sourceBundlePath)) {
+      buffer = fs.readFileSync(record.sourceBundlePath);
+    } else if (this.storageRouter) {
+      const key = `source-bundles/${record.appId}/${record.id}.json`;
+      const fetched = await this.storageRouter.getSource(key);
+      if (fetched.ok && fetched.buffer) buffer = fetched.buffer;
+    }
+    if (!buffer) {
+      throw new ApiError(410, 'SOURCE_BUNDLE_MISSING', 'The source bundle is no longer available on this server or its storage backend');
+    }
+    return {
+      buffer,
+      filename: `${record.appId}-${record.version}.source-bundle.json`,
+      digest: `sha256:${sha256Hex(buffer)}`,
+    };
+  }
+
+  /**
    * @param {string} packageId
    * @param {string} userId
    */
@@ -546,6 +573,14 @@ export class ApexPackageService {
         allowAnonymous: this.config.auth.allowAnonymous,
       },
       signing: { keyId: this.config.signing.keyId, algorithm: 'ed25519' },
+      mcp: {
+        endpoint: `${this.config.server.publicUrl}/mcp`,
+        transport: 'streamable-http (JSON-RPC 2.0)',
+        secretConfigured: Boolean(this.config.auth.apiSecret),
+        secretEnv: 'APEX_API_SECRET',
+        stdioBridge: 'bin/apex-mcp.js',
+        tools: [...MCP_TOOL_NAMES],
+      },
     };
   }
 }
@@ -590,6 +625,7 @@ export function packageSummary(record) {
     buildId: record.buildId,
     projectId: record.projectId,
     downloadUrl: `/api/packages/${record.id}/download`,
+    sourceBundleUrl: `/api/packages/${record.id}/source-bundle`,
     runtimeUrl: record.runtimeUrl ?? null,
     entryUrl: record.entryUrl ?? null,
     cloud: record.cloud ?? null,

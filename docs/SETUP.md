@@ -12,10 +12,32 @@ bash setup.sh --serve
 ```
 
 `setup.sh` performs sections 2–5 below (dependencies, `.env`, signing key, data
-directories) and starts the dashboard with `--serve`. It is idempotent. Without
-bash (e.g. Windows), run `npm install` then `node bin/apex-package.js setup`.
+directories) and starts the dashboard with `--serve`. It is idempotent.
+
+On Windows, run `setup.cmd` once and `start.cmd` to start the dashboard. Both
+files call the same Node CLI, so the setup and server are identical.
 
 Skip to section 6 (first build). The manual sections remain for custom setups.
+
+## Run on each platform
+
+| Platform | How to run the server | Dashboard app |
+| --- | --- | --- |
+| Linux / macOS | `bash setup.sh --serve` or `npm start` | Any browser; install as a PWA if wanted |
+| Windows | `setup.cmd`, then `start.cmd` (or `npm start`) | Edge/Chrome; install as a PWA if wanted |
+| Android | Termux: `bash scripts/install-termux.sh`, then `apex-package serve` | Chrome: open the dashboard and choose *Add to Home screen* |
+| iOS / iPadOS | Run the server on a computer or a hosted Docker/Fly.io instance | Safari: open the dashboard, tap *Share* → *Add to Home Screen* |
+
+iOS cannot run a Node.js server locally. Use a server on your computer, on
+Fly.io, or on any Docker host, and open its URL on the iPhone or iPad. The
+dashboard is a web app (PWA), so it installs to the home screen, fills the
+screen, and keeps the app shell cached. Builds still need a live server
+connection. The same PWA install works on Android Chrome.
+
+The server code is plain Node.js with no native modules, and all scripts the
+server uses are cross-platform. `setup.sh`, `scripts/termux-menu.sh` and
+`scripts/install-termux.sh` are bash helpers; Windows uses `setup.cmd`,
+`start.cmd` and the CLI.
 
 ## 1. Prerequisites
 
@@ -153,6 +175,11 @@ bash scripts/install-termux.sh
 The installer copies the project to `$HOME/apex-package`, symlinks
 `apex-package` and `apex-menu` into `$PREFIX/bin`, and creates data dirs.
 
+You can also install the dashboard on the Android home screen: open
+`http://<phone-or-server>:8787/` in Chrome, open the menu, and choose *Add to
+Home screen* → *Install*. It opens full screen like an app and keeps the shell
+cached; builds need the server running.
+
 Then:
 
 ```bash
@@ -175,7 +202,7 @@ Secrets live in `$HOME/apex-package/.env` (or set `APEX_INSTALL_DIR`).
 
 `apex-menu` is a colourful bash menu wrapping the CLI. Top-level options:
 
-1. API settings (APEX CLOUD / Cloudflare / custom DB / provider / JWT / port)
+1. API settings (APEX CLOUD / Cloudflare / custom DB / provider / JWT / port / AI-MCP secret)
 2. Encrypt / Decrypt (AES-256 files, archives, .apx wrapping, hashing, base64)
 3. Login / Sign-up (create users, issue API keys, cloud auth probe)
 4. ls (projects in the user directory)
@@ -195,6 +222,31 @@ Secrets live in `$HOME/apex-package/.env` (or set `APEX_INSTALL_DIR`).
 API settings write to `$INSTALL_DIR/.env`. Saving a key replaces its old line
 (no duplicates). Leaving a port or host field empty keeps the current value.
 Values are stored in plaintext in `.env` (standard for local dev).
+
+Option 9 sets `APEX_API_SECRET`, the API secret for AI / MCP clients. Leave the
+prompt empty to generate a random secret. Restart the server after saving.
+
+### Connect an AI client (MCP)
+
+APEX PACKAGE serves an MCP endpoint at `POST /mcp`. The AI client needs the URL
+and a credential:
+
+- the static API secret from API settings (`Authorization: Bearer <APEX_API_SECRET>`), or
+- an API key created in the dashboard *AI / MCP access* panel or with
+  `apex-package apikey create <email> [name]`.
+
+Clients that support HTTP MCP use `http://<host>:8787/mcp` directly. Clients
+that only support stdio use the bundled bridge:
+
+```bash
+APEX_MCP_URL=http://localhost:8787/mcp APEX_API_SECRET=<secret> node bin/apex-mcp.js
+```
+
+`apex-package mcp` prints the endpoint, tool list and a ready client config.
+Tools: build a package from a base64 ZIP, list builds/packages, get details,
+download the `.apx` and its source bundle, deploy, read runtime info, and read
+capabilities. The `apex_build_package` tool uses the same upload rate limit as
+`POST /api/uploads` (30 uploads per minute per user and IP).
 
 Option 5 (Sign & package) builds, signs, verifies, then offers to copy the
 `.apx` and its source bundle to Downloads. If no Downloads folder exists, it

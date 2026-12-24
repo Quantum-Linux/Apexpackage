@@ -35,7 +35,16 @@ the Ed25519 signing key, creates the data directories, and (with `--serve`)
 starts the dashboard. It is idempotent — safe to run again any time. Omit
 `--serve` to only prepare the project.
 
-Cross-platform (Windows, or no bash): `npm install && node bin/apex-package.js setup`.
+**Windows** (or no bash): run `setup.cmd`, then `start.cmd` — or `npm install && node bin/apex-package.js setup && npm start`.
+
+**Android / iOS**: run the server on a computer, in Docker, or on Fly.io, then
+open the dashboard on the phone and add it to the home screen. The dashboard is
+a web app (PWA): it installs with its own icon, opens full screen and keeps the
+app shell cached. On Android you can also run the server itself in Termux
+(see [docs/SETUP.md](docs/SETUP.md#8-termux-android)). iOS cannot run the Node
+server locally; use the installed dashboard against a running server.
+
+See [Run on each platform](docs/SETUP.md#run-on-each-platform).
 
 Confirm the build pipeline with a sample:
 
@@ -53,8 +62,18 @@ node bin/apex-package.js sign examples/test-app.zip --out test.apx --download ~/
 ```
 
 `sign` is `build` plus a copy step: it compiles, packages, signs and verifies,
-then writes the package (and its source bundle) to the given directory. The
-dashboard's **Download .apx** button does the same for hosted builds.
+then writes the package (and its source bundle) to the given directory. In the
+dashboard, drop a project ZIP, watch the build and sign, then use **Download
+.apx** and **Download source bundle** (or deploy it to the runtime).
+
+### AI clients (MCP)
+
+APEX PACKAGE speaks MCP at `POST /mcp`, so AI tools can upload a project ZIP,
+build and sign it, download the `.apx` and its source bundle, and deploy it.
+Set the API secret in `apex-menu` → API settings (option 9) or put it in `.env`
+as `APEX_API_SECRET`; AI clients can also use a per-user API key. For stdio-only
+clients run `node bin/apex-mcp.js`; `apex-package mcp` prints a ready config.
+See [docs/API.md](docs/API.md#mcp-ai-clients).
 
 Or run the prebuilt self-test package:
 

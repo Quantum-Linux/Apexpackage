@@ -9,7 +9,8 @@
   },
   "main": "./api/server.js",
   "bin": {
-    "apex-package": "./bin/apex-package.js"
+    "apex-package": "./bin/apex-package.js",
+    "apex-mcp": "./bin/apex-mcp.js"
   },
   "scripts": {
     "setup": "node bin/apex-package.js setup",

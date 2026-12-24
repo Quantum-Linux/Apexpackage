@@ -11,6 +11,7 @@
  * mirrored into the local user table on first sight so ownership and audit
  * records keep working. See accounts/APEX-ACCOUNTS.md for the verified surface.
  */
+import crypto from 'node:crypto';
 import { ApiError } from './http.js';
 import {
   hashPassword,
@@ -122,6 +123,13 @@ export class AuthService {
 
     if (!candidate) return { user: null, method: 'none' };
 
+    // Static API secret (APEX_API_SECRET): used by AI/MCP clients and simple scripts.
+    const apiSecret = this.config.auth?.apiSecret ?? '';
+    if (apiSecret && secretEquals(candidate, apiSecret)) {
+      const user = await this.ensureApiSecretUser();
+      return { user, method: 'api-secret' };
+    }
+
     if (candidate.startsWith(API_KEY_PREFIX)) {
       const hash = hashApiKey(candidate);
       const record = this.store.find('apiKeys', (/** @type {any} */ k) => k.hash === hash && !k.revokedAt)[0];
@@ -162,6 +170,24 @@ export class AuthService {
       await this.store.transaction(() => this.store.set('users', user.id, user));
     }
     return { user: publicUser(user), method: 'bearer' };
+  }
+
+  /**
+   * Local account that owns builds made with the static API secret. Created on
+   * first use and reused afterwards, so ownership checks keep working.
+   */
+  async ensureApiSecretUser() {
+    let user = this.store.find('users', (/** @type {any} */ u) => u.provider === 'api-secret')[0];
+    if (user) return publicUser(user);
+    user = {
+      id: newId('usr'),
+      email: 'api-secret@apex.local',
+      name: 'API secret',
+      provider: 'api-secret',
+      createdAt: new Date().toISOString(),
+    };
+    await this.store.transaction(() => this.store.set('users', user.id, user));
+    return publicUser(user);
   }
 
   /**
@@ -222,6 +248,18 @@ export class AuthService {
     if (this.store.find('users', (/** @type {any} */ u) => u.email === normalizeEmail(email)).length) return null;
     return this.register(email, password, { name: 'APEX Administrator' });
   }
+}
+
+/**
+ * Constant-time comparison for secrets (hash first so lengths never leak).
+ * @param {string} supplied
+ * @param {string} expected
+ */
+function secretEquals(supplied, expected) {
+  if (typeof supplied !== 'string' || typeof expected !== 'string' || !supplied || !expected) return false;
+  const a = crypto.createHash('sha256').update(supplied, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 /** @param {string} email */

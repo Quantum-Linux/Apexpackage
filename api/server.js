@@ -17,6 +17,7 @@ import { BuildEngine } from '../build-engine/engine.js';
 import { AuthService } from './auth.js';
 import { ApexPackageService } from './service.js';
 import { ApiError, sendJson, sendBuffer, parseRequest, serveStatic, RateLimiter, clientIp } from './http.js';
+import { handleMcpHttp } from '../mcp/server.js';
 
 const DASHBOARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dashboard');
 
@@ -27,6 +28,7 @@ const DASHBOARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)),
  * @property {LocalArtifactStore} artifactStore
  * @property {ApexPackageService} service
  * @property {AuthService} auth
+ * @property {{ login: RateLimiter, upload: RateLimiter }} rateLimiters
  * @property {(m: string) => void} logger
  */
 
@@ -51,7 +53,13 @@ export async function createApp(opts = {}) {
   await auth.bootstrap();
   await engine.recover();
 
-  return { config, store, artifactStore, service, auth, engine, cloud, storageRouter, logger };
+  // Shared limiters: HTTP uploads and the MCP build tool count against the same bucket.
+  const rateLimiters = {
+    login: new RateLimiter({ windowMs: 60_000, max: 20 }),
+    upload: new RateLimiter({ windowMs: 60_000, max: 30 }),
+  };
+
+  return { config, store, artifactStore, service, auth, engine, cloud, storageRouter, rateLimiters, logger };
 }
 
 /**
@@ -60,8 +68,7 @@ export async function createApp(opts = {}) {
  */
 export function createServer(ctx) {
   const { config, service, auth, logger } = ctx;
-  const loginLimiter = new RateLimiter({ windowMs: 60_000, max: 20 });
-  const uploadLimiter = new RateLimiter({ windowMs: 60_000, max: 30 });
+  const { login: loginLimiter, upload: uploadLimiter } = ctx.rateLimiters;
 
   /** @param {import('node:http').IncomingMessage} req */
   const cors = (req) => {
@@ -84,7 +91,7 @@ export function createServer(ctx) {
         res.writeHead(204, {
           ...cors(req),
           'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
-          'access-control-allow-headers': 'authorization,content-type,x-api-key',
+          'access-control-allow-headers': 'authorization,content-type,x-api-key,mcp-session-id,mcp-protocol-version',
           'access-control-max-age': '600',
         });
         res.end();
@@ -285,6 +292,17 @@ export function createServer(ctx) {
       });
       return true;
     }
+    const pkgBundleMatch = /^\/api\/packages\/([^/]+)\/source-bundle$/.exec(pathname);
+    if (method === 'GET' && pkgBundleMatch) {
+      const user = await auth.requireUser(req);
+      const result = await service.downloadSourceBundle(decodeURIComponent(pkgBundleMatch[1]), user.id);
+      sendBuffer(res, 200, result.buffer, {
+        'content-type': 'application/json; charset=utf-8',
+        'content-disposition': `attachment; filename="${result.filename}"`,
+        'x-apex-source-bundle-digest': result.digest,
+      });
+      return true;
+    }
     const pkgDeployMatch = /^\/api\/packages\/([^/]+)\/deploy$/.exec(pathname);
     if (method === 'POST' && pkgDeployMatch) {
       const user = await auth.requireUser(req);
@@ -330,6 +348,11 @@ export function createServer(ctx) {
       const user = await auth.requireUser(req);
       sendJson(res, 200, { deployment: service.getDeployment(decodeURIComponent(deploymentMatch[1]), user.id) });
       return true;
+    }
+
+    // ---------------- MCP (AI clients) ----------------
+    if (pathname === '/mcp' || pathname === '/mcp/') {
+      return handleMcpHttp({ req, res, ctx });
     }
 
     // ---------------- runtime (public, access controlled per package) -------

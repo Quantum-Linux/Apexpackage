@@ -308,6 +308,134 @@ test('API: system capabilities describe compilers, limits and cloud state', asyn
   }
 });
 
+test('API: API secret authenticates MCP build, .apx download and source-bundle download', async () => {
+  const cloud = await startMockCloud({ withPackageApi: false, token: 'cloud-token' });
+  const env = makeTestEnv({ cloudUrl: cloud.url, cloudToken: 'cloud-token' });
+  env.config.auth.apiSecret = 'test-api-secret-0123456789abcdef';
+  const server = await startTestServer({ config: env.config, cloud: new ApexCloudAdapter({ baseUrl: cloud.url, token: 'cloud-token' }) });
+  try {
+    const mcp = async (body, headers = {}) => {
+      const response = await fetch(`${server.url}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      const text = await response.text();
+      return { status: response.status, body: text ? JSON.parse(text) : null };
+    };
+    const auth = { authorization: `Bearer ${env.config.auth.apiSecret}` };
+
+    const unauthorized = await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    assert.equal(unauthorized.status, 401);
+
+    const init = await mcp(
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
+      auth
+    );
+    assert.equal(init.status, 200);
+    assert.equal(init.body.result.serverInfo.name, 'apex-package');
+    assert.equal(init.body.result.protocolVersion, '2025-03-26');
+
+    const note = await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, auth);
+    assert.equal(note.status, 202);
+
+    const list = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, auth);
+    assert.ok(list.body.result.tools.some((tool) => tool.name === 'apex_build_package'));
+    assert.ok(list.body.result.tools.some((tool) => tool.name === 'apex_download_source_bundle'));
+
+    const buildCall = await mcp(
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'apex_build_package', arguments: { zip_base64: sampleZip().toString('base64'), filename: 'sample-app.zip', wait_seconds: 60 } },
+      },
+      auth
+    );
+    assert.equal(buildCall.status, 200);
+    assert.equal(buildCall.body.result.isError, undefined, buildCall.body.result.content?.[0]?.text);
+    const built = JSON.parse(buildCall.body.result.content[0].text);
+    assert.equal(built.ok, true);
+    assert.equal(built.package.signed, true);
+    assert.ok(built.package.packageId);
+
+    // Owner download of the source bundle over the HTTP API.
+    const bundleResponse = await fetch(`${server.url}/api/packages/${built.package.packageId}/source-bundle`, { headers: auth });
+    assert.equal(bundleResponse.status, 200);
+    assert.equal(bundleResponse.headers.get('content-type'), 'application/json; charset=utf-8');
+    const bundle = JSON.parse(await bundleResponse.text());
+    assert.equal(bundle.version, 1);
+    assert.ok(Object.keys(bundle.modules).length >= 1);
+
+    const bundleCall = await mcp(
+      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'apex_download_source_bundle', arguments: { package_id: built.package.packageId } } },
+      auth
+    );
+    const bundleTool = JSON.parse(bundleCall.body.result.content[0].text);
+    assert.equal(bundleTool.ok, true);
+    assert.equal(bundleTool.bundle.version, 1);
+
+    const packageCall = await mcp(
+      { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'apex_download_package', arguments: { package_id: built.package.packageId } } },
+      auth
+    );
+    const packageTool = JSON.parse(packageCall.body.result.content[0].text);
+    assert.equal(packageTool.ok, true);
+    assert.equal(packageTool.signatureValid, true);
+    const downloaded = readApexPackage(Buffer.from(packageTool.base64, 'base64'), { trustedKeys: env.trustedKeys });
+    assert.equal(downloaded.verification.signature.valid, true);
+
+    const caps = await call(server.url, '/api/system/capabilities');
+    assert.equal(caps.body.mcp.secretConfigured, true);
+    assert.ok(caps.body.mcp.tools.includes('apex_build_package'));
+  } finally {
+    await server.close();
+    await cloud.close();
+    env.cleanup();
+  }
+});
+
+test('API: MCP build shares the /api/uploads rate limit', async () => {
+  const cloud = await startMockCloud({ withPackageApi: false, token: 'cloud-token' });
+  const env = makeTestEnv({ cloudUrl: cloud.url, cloudToken: 'cloud-token' });
+  env.config.auth.apiSecret = 'test-api-secret-rate-limit-0123456789';
+  const server = await startTestServer({ config: env.config, cloud: new ApexCloudAdapter({ baseUrl: cloud.url, token: 'cloud-token' }) });
+  try {
+    server.ctx.rateLimiters.upload.max = 1;
+    const callTool = async (id) => {
+      const response = await fetch(`${server.url}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${env.config.auth.apiSecret}` },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id,
+          method: 'tools/call',
+          params: { name: 'apex_build_package', arguments: { zip_base64: sampleZip().toString('base64'), filename: 'sample-app.zip', wait_seconds: 60 } },
+        }),
+      });
+      const body = await response.json();
+      return { status: response.status, result: body.result };
+    };
+
+    const first = await callTool(1);
+    assert.equal(first.result.isError, undefined, first.result.content?.[0]?.text);
+    const second = await callTool(2);
+    assert.equal(second.result.isError, true);
+    const limited = JSON.parse(second.result.content[0].text);
+    assert.equal(limited.error.code, 'RATE_LIMITED');
+
+    // The same bucket also stops the HTTP upload route for the same user and IP.
+    const upload = await fetch(`${server.url}/api/uploads`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.config.auth.apiSecret}`, 'content-type': 'multipart/form-data; boundary=----apex' },
+      body: '------apex--\r\n',
+    });
+    assert.equal(upload.status, 429);
+    const uploadBody = await upload.json();
+    assert.equal(uploadBody.error.code, 'RATE_LIMITED');
+  } finally {
+    await server.close();
+    await cloud.close();
+    env.cleanup();
+  }
+});
+
 test('API: the dashboard is served with real endpoints wired', async () => {
   const env = makeTestEnv();
   const server = await startTestServer({ config: env.config, cloud: new ApexCloudAdapter({ baseUrl: 'http://127.0.0.1:9', token: '' }) });
@@ -321,10 +449,29 @@ test('API: the dashboard is served with real endpoints wired', async () => {
     const app = await fetch(`${server.url}/app.js`);
     assert.equal(app.status, 200);
     const script = await app.text();
-    for (const endpoint of ['/api/uploads', '/api/builds', '/api/packages', '/api/auth/', '/api/system/capabilities']) {
+    for (const endpoint of ['/api/uploads', '/api/builds', '/api/packages', '/api/auth/', '/api/system/capabilities', '/mcp']) {
       assert.ok(script.includes(endpoint), `dashboard must call ${endpoint}`);
     }
+    assert.ok(text.includes('download-bundle-link'), 'dashboard must offer the source bundle download');
+    assert.ok(text.includes('AI / MCP access'), 'dashboard must show the MCP panel');
+    assert.ok(text.includes('manifest.webmanifest'), 'dashboard must link the web app manifest');
+    assert.ok(script.includes('serviceWorker'));
     assert.ok(!script.includes('localhost:'));
+
+    const manifest = await fetch(`${server.url}/manifest.webmanifest`);
+    assert.equal(manifest.status, 200);
+    assert.equal(manifest.headers.get('content-type'), 'application/manifest+json; charset=utf-8');
+    const manifestBody = await manifest.json();
+    assert.equal(manifestBody.start_url, '/');
+    for (const icon of manifestBody.icons) {
+      const response = await fetch(`${server.url}${icon.src}`);
+      assert.equal(response.status, 200, `icon ${icon.src} must be served`);
+      assert.equal(response.headers.get('content-type'), 'image/png');
+    }
+    const sw = await fetch(`${server.url}/sw.js`);
+    assert.equal(sw.status, 200);
+    const swText = await sw.text();
+    assert.ok(swText.includes("'/api/'"), 'service worker must not cache API responses');
 
     const missing = await fetch(`${server.url}/../etc/passwd`);
     assert.equal(missing.status, 404);

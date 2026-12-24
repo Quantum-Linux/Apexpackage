@@ -12,6 +12,7 @@
  *   extract <package.apx> <dir> extract package contents
  *   runtime <package.apx>       execute a package with the APEX Runtime
  *   cloud                        probe APEX CLOUD capabilities
+ *   mcp                          show the AI / MCP connection details
  *   users create <email> <pass>  create a local account
  *   apikey create <email>        issue an API key
  */
@@ -34,6 +35,7 @@ import { scanProject } from '../security/secrets-scanner.js';
 import { startServer } from '../api/server.js';
 import { FileStore } from '../storage/file-store.js';
 import { AuthService } from '../api/auth.js';
+import { MCP_TOOL_NAMES } from '../mcp/tools.js';
 
 loadEnvFile();
 const config = loadConfig();
@@ -54,6 +56,7 @@ Usage: apex-package <command> [options]
   extract <package.apx> <dir>   extract a package
   runtime <package.apx>         execute a package in APEX Runtime
   cloud                          probe APEX CLOUD capabilities
+  mcp                            show AI / MCP connection details
   storage                        probe configured storage backend (apex/cloudflare/custom/local)
   users create <email> <password>
   apikey create <email> [name]
@@ -92,6 +95,8 @@ async function main() {
       return runtimeCommand(args[0]);
     case 'cloud':
       return cloudCommand();
+    case 'mcp':
+      return mcpCommand();
     case 'storage':
       return storageCommand();
     case 'users':
@@ -396,6 +401,32 @@ async function cloudCommand() {
   const adapter = createApexCloudAdapter(config, { log: (m) => console.log(m) });
   const caps = await adapter.probe({ force: true });
   console.log(JSON.stringify(caps, null, 2));
+}
+
+function mcpCommand() {
+  const endpoint = `${config.server.publicUrl}/mcp`;
+  const configured = Boolean(config.auth.apiSecret);
+  console.log('APEX PACKAGE — AI / MCP connection');
+  console.log(`  endpoint : ${endpoint}`);
+  console.log(`  auth     : ${configured ? 'APEX_API_SECRET is set (use it as Authorization: Bearer <secret>)' : 'APEX_API_SECRET is not set — set it in apex-menu → API settings, or use an API key from the dashboard'}`);
+  console.log('  tools    : ' + MCP_TOOL_NAMES.join(', '));
+  console.log('  stdio    : node bin/apex-mcp.js with APEX_MCP_URL and APEX_API_SECRET');
+  console.log('  config   :');
+  console.log(
+    JSON.stringify(
+      {
+        mcpServers: {
+          'apex-package': {
+            command: 'node',
+            args: [path.join(config.root, 'bin/apex-mcp.js')],
+            env: { APEX_MCP_URL: endpoint, APEX_API_SECRET: '<API secret or API key>' },
+          },
+        },
+      },
+      null,
+      2
+    )
+  );
 }
 
 async function storageCommand() {

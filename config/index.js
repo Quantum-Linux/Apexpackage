@@ -56,7 +56,7 @@ function num(value, fallback) {
  * @property {{ port: number, host: string, publicUrl: string, dataDir: string, artifactDir: string, workDir: string }} server
  * @property {{ baseUrl: string, token: string, apiKey: string, email: string, password: string, bucket: string, timeoutMs: number, retries: number }} cloud
  * @property {{ maxUploadBytes: number, maxExtractedBytes: number, maxFileCount: number, maxBuildMs: number, maxBuildMemoryMb: number, allowDependencyInstall: boolean, network: 'deny'|'allow' }} limits
- * @property {{ jwtSecret: string, accountsUrl: string, accountsJwksUrl: string, tokenTtlSeconds: number, allowAnonymous: boolean }} auth
+ * @property {{ jwtSecret: string, apiSecret: string, accountsUrl: string, accountsJwksUrl: string, tokenTtlSeconds: number, allowAnonymous: boolean }} auth
  * @property {{ privateKeyPem: string|null, keyId: string, keysDir: string }} signing
  * @property {boolean} isTest
  */
@@ -99,6 +99,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     },
     auth: {
       jwtSecret: env.APEX_JWT_SECRET ?? 'apex-package-insecure-default-change-me',
+      apiSecret: (env.APEX_API_SECRET ?? '').trim(),
       accountsUrl: env.APEX_ACCOUNTS_URL ?? '',
       accountsJwksUrl: env.APEX_ACCOUNTS_JWKS_URL ?? '',
       accountsAudience: env.APEX_ACCOUNTS_AUDIENCE ?? '',

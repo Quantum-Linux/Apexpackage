@@ -2,11 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#05070d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="APEX PACKAGE" />
     <title>APEX PACKAGE — Compile · Package · Deploy</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2305070d'/%3E%3Cpath d='M16 6l8 5v10l-8 5-8-5V11z' fill='none' stroke='%2358a6ff' stroke-width='2'/%3E%3Cpath d='M16 14v8M12 18h8' stroke='%2358a6ff' stroke-width='2'/%3E%3C/svg%3E" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -106,6 +112,7 @@
           <dl class="facts" id="package-facts"></dl>
           <div class="row">
             <a id="download-link" class="btn btn-secondary" href="#" hidden>Download .apx</a>
+            <a id="download-bundle-link" class="btn btn-secondary" href="#" hidden>Download source bundle</a>
             <button id="deploy-btn" class="btn btn-primary" hidden>Deploy</button>
           </div>
           <div class="deployment-box" id="deployment-box" hidden>
@@ -129,6 +136,26 @@
       <section class="panel versions-panel">
         <div class="panel-head"><h2>Package versions</h2></div>
         <div class="table-wrap"><table id="versions-table"><thead><tr><th>App</th><th>Version</th><th>Size</th><th>Access</th><th>Runtime URL</th></tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <section class="panel mcp-panel">
+        <div class="panel-head">
+          <h2>AI / MCP access</h2>
+          <span id="mcp-badge" class="badge badge-idle">checking…</span>
+        </div>
+        <p class="muted small">Connect an AI client with the Model Context Protocol (MCP). The AI can upload a project ZIP, build and sign it, download the <code>.apx</code> and source bundle, and deploy it. Use the API secret from <code>apex-menu</code> → API settings (<code>APEX_API_SECRET</code>), or create an API key below.</p>
+        <dl class="facts" id="mcp-facts"></dl>
+        <div class="copy-row"><code id="mcp-endpoint">…</code><button class="btn btn-ghost btn-small" id="copy-mcp-endpoint">Copy</button></div>
+        <div class="row mcp-actions">
+          <button class="btn btn-secondary btn-small" id="create-key-btn">Create API key for AI</button>
+          <button class="btn btn-ghost btn-small" id="copy-mcp-config">Copy client config</button>
+        </div>
+        <div class="deployment-box" id="mcp-key-box" hidden>
+          <h3>New API key (shown once)</h3>
+          <div class="copy-row"><code id="mcp-key-value"></code><button class="btn btn-ghost btn-small" id="copy-mcp-key">Copy</button></div>
+          <p class="muted small">Send it as <code>Authorization: Bearer &lt;key&gt;</code> or <code>X-API-Key: &lt;key&gt;</code>. It is not shown again.</p>
+        </div>
+        <details class="entries"><summary>MCP tools <span id="mcp-tools-count" class="muted"></span></summary><ul id="mcp-tools" class="entries-list"></ul></details>
       </section>
 
       <section class="panel system-panel">

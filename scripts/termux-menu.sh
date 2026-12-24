@@ -128,6 +128,7 @@ menu_api_settings() {
   echo "6) APEX_JWT_SECRET"
   echo "7) Port/host (APEX_PORT / APEX_HOST)"
   echo "8) Open .env in editor (\$EDITOR)"
+  echo "9) AI / MCP secret — lets AI tools use APEX PACKAGE (APEX_API_SECRET)"
   echo "0) Back"
   read -rp "$(echo -e "${CYAN}Choice: ${RESET}")" c
   case "$c" in
@@ -156,6 +157,26 @@ menu_api_settings() {
       read -rp "APEX_HOST (empty keeps current value): " h; [ -n "$h" ] && set_env APEX_HOST "$h"
       echo -e "${GREEN}saved${RESET}"; pause ;;
     8) "${EDITOR:-nano}" "$ENV_FILE" 2>/dev/null || "${EDITOR:-vi}" "$ENV_FILE" ;;
+    9)
+      echo -e "${DIM}AI clients use this secret in the Authorization header against /mcp.${RESET}"
+      read -rp "APEX_API_SECRET (empty = generate a random secret): " v
+      if [ -z "$v" ]; then
+        v="$(node -e 'console.log(require("crypto").randomBytes(24).toString("hex"))' 2>/dev/null || true)"
+      fi
+      if [ -n "$v" ]; then
+        set_env APEX_API_SECRET "$v"
+        echo -e "${GREEN}saved${RESET}"
+        echo
+        echo -e "${CYAN}AI / MCP connection${RESET}"
+        echo "  MCP endpoint : <server URL>/mcp  (local: http://localhost:8787/mcp)"
+        echo "  Header       : Authorization: Bearer $v"
+        echo "  API key alt  : create one in the dashboard (AI / MCP access panel)"
+        echo "  Stdio bridge : node $INSTALL_DIR/bin/apex-mcp.js"
+        echo -e "${DIM}Restart the server (option 13) to apply the new secret.${RESET}"
+      else
+        echo -e "${RED}Could not create a secret. Enter one by hand.${RESET}"
+      fi
+      pause ;;
     0) return ;;
     *) echo -e "${RED}invalid${RESET}"; pause ;;
   esac
