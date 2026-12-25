@@ -400,3 +400,22 @@ The installer copies the project to `$HOME/apex-package`, links
 Reach the dashboard from another device with
 `APEX_HOST=0.0.0.0 apex-package serve`. A pre-built archive
 (`apex-package-termux.tar.gz`) is provided for transfer to Android.
+
+### Android APK (dashboard shell)
+
+`apex-package-android-1.0.0.apk` installs the dashboard as a home-screen app.
+It does not include the Node server: start the server in Termux on the same
+phone (`apex-package serve`) and the app opens the dashboard directly, or run
+the server on a computer (`APEX_HOST=0.0.0.0 apex-package serve`) and enter its
+address on the app's connect screen. ZIP upload uses the system file picker;
+downloaded `.apx` and source-bundle files are saved to `Downloads`.
+
+The APK source is in `android/`. Rebuild with JDK 17+, Android build-tools and
+platform `android.jar`:
+
+```bash
+ANDROID_BUILD_TOOLS=/path/to/build-tools \
+ANDROID_JAR=/path/to/platforms/android-36/android.jar \
+JAVA_HOME=/path/to/jdk \
+bash android/build-apk.sh
+```

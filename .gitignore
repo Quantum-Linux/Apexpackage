@@ -13,3 +13,6 @@ dist/
 !examples/*.zip
 .DS_Store
 source-bundle.json
+android/debug.keystore
+
+*.apk.idsig
